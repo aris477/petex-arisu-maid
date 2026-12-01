@@ -1,4 +1,4 @@
-import {PetSprite, availableAnimations} from './sprite.js';
+import {drawPetPortrait, PetSprite, availableAnimations} from './sprite.js';
 import {ACTIONS, DEFAULT_ACTION_WEIGHTS, MAX_ACTION_WEIGHT, normalizeActionWeights} from './random-action-weights.mjs';
 import {initClubroom} from './settings-clubroom.js';
 const $=id=>document.getElementById(id);
@@ -13,7 +13,9 @@ function localize() {
  for(const node of document.querySelectorAll('[data-i18n-placeholder]'))node.placeholder=t(node.dataset.i18nPlaceholder);
  $('language').replaceChildren(...Object.entries({auto:t('automatic'),...languages}).map(([value,text])=>{const option=document.createElement('option');option.value=value;option.textContent=text;return option;}));
 }
-const hero=new PetSprite($('hero-pet'));
+const hero=new PetSprite($('hero-pet'),{preview:true});
+hero.active=false;
+let previewPet;
 let state, cards=[], collectionKey='', toastTimer, actionTimer, busy=false;
 let previewRun=0;
 function stopPreview() {
@@ -21,7 +23,10 @@ function stopPreview() {
   $('hero-pet').hidden=true;$('room-portrait').hidden=false;
   hero.active=false;hero.action('idle');
 }
-initClubroom(page=>{if(page!=='actions')stopPreview();});
+initClubroom(page=>{
+  if(page!=='actions'){stopPreview();hero.setPet(null);}
+  if(page==='library')loadPortraits();
+});
 function toast(message,error=false) {clearTimeout(toastTimer);$('toast').textContent=message;$('toast').classList.toggle('error',error);$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,error?8000:4200);}
 async function run(action) {try{return await action();}catch(error){toast(error.message,true);return null;}}
 async function update(patch) {return run(()=>api.updateSettings(patch));}
@@ -38,11 +43,12 @@ async function playAnimation() {
   const name=raw==='random'?pool[Math.floor(Math.random()*pool.length)]:raw;
   if(!state?.settings.motion||!name)return;
   stopPreview();
-  const token=previewRun,pet=hero.pet;
-  await hero.edgeReady.catch(()=>{});
-  if(token!==previewRun||hero.pet!==pet)return;
-  const ready=name==='cleaning10'?await hero.prepareCleaning():ACTIONS[name]?.mop?await hero.prepareMop(name):name==='petting3'?hero.hasPetting:true;
-  if(token!==previewRun||hero.pet!==pet)return;
+  const token=previewRun,pet=previewPet;
+  try{await hero.setPet(pet);}catch{if(token===previewRun)toast(t('imageDecode'),true);return;}
+  if(token!==previewRun||previewPet!==pet)return;
+  const ready=name==='cleaning10'?await hero.prepareCleaning():ACTIONS[name]?.mop?await hero.prepareMop(name):
+    (await hero.prepareActionImage(name))||name!=='petting3';
+  if(token!==previewRun||previewPet!==pet)return;
   if(!ready){toast(t('imageDecode'),true);return;}
   $('room-portrait').hidden=true;$('hero-pet').hidden=false;
   hero.motion=true;hero.active=state.screenAwake;hero.action(name);
@@ -54,7 +60,7 @@ function render(next) {
   $('discover').hidden=state.codexImports===false;
   $('import-builtins').hidden=state.codexImports===false;
   const pet=pets.find(p=>p.id===settings.petId)||pets[0];
-  hero.setPet(pet).catch(()=>toast(t('imageDecode'),true));
+  if(previewPet?.id!==pet.id){stopPreview();hero.setPet(null);previewPet=pet;}
   if(!settings.motion||!state.screenAwake)stopPreview();
   $('pet-name').textContent=pet.displayName;
   $('delete-pet').hidden=!!pet.builtin;$('export-pet').hidden=!!pet.builtin;$('backup').disabled=!pets.some(p=>!p.builtin);
@@ -97,7 +103,7 @@ function render(next) {
   $('gaze-description').textContent=t('unsupportedGaze');
   const key=JSON.stringify([state.locale,pets.map(p=>[p.id,p.displayName])]);
   if(key!==collectionKey){
-    collectionKey=key;cards.forEach(c=>c.sprite.stop());cards=[];$('pet-list').replaceChildren();
+    collectionKey=key;cards=[];$('pet-list').replaceChildren();
     for(const p of pets){
       const button=document.createElement('button');button.className='pet-card';button.dataset.petId=p.id;button.setAttribute('aria-label',t('chooseNamed',{name:p.displayName}));
       const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');
@@ -110,13 +116,20 @@ function render(next) {
         button.addEventListener('contextmenu',event=>{event.preventDefault();run(()=>api.removePet(p.id));});
         button.addEventListener('keydown',event=>{if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();run(()=>api.removePet(p.id));}});
       }
-      const sprite=new PetSprite(canvas);sprite.motion=false;sprite.active=state.screenAwake;sprite.setPet(p).catch(()=>{name.textContent=t('unreadable');});cards.push({button,sprite,tick});$('pet-list').append(button);
+      cards.push({button,canvas,name,pet:p,tick});$('pet-list').append(button);
     }
     const add=document.createElement('button');add.className='pet-card add-card';add.setAttribute('aria-label',t('importFolderLabel'));
     const plus=document.createElement('span');plus.textContent='+';const label=document.createElement('span');label.className='pet-name';label.textContent=t('importFolder');add.append(plus,label);add.onclick=()=>importPets('folder');$('pet-list').append(add);
   }
-  for(const card of cards){card.sprite.active=state.screenAwake;const selected=card.button.dataset.petId===settings.petId;card.button.classList.toggle('selected',selected);card.button.setAttribute('aria-pressed',String(selected));card.tick.hidden=!selected;}
+  for(const card of cards){const selected=card.button.dataset.petId===settings.petId;card.button.classList.toggle('selected',selected);card.button.setAttribute('aria-pressed',String(selected));card.tick.hidden=!selected;}
+  loadPortraits();
   renderExtras();filterPets();
+}
+function loadPortraits(){
+  if(!state?.screenAwake||$('room-pane-library').hidden)return;
+  for(const card of cards)if(!card.loading){
+    card.loading=drawPetPortrait(card.canvas,card.pet).catch(()=>{card.name.textContent=t('unreadable');});
+  }
 }
 function importMessage(results){
   if(!results?.length)return;

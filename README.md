@@ -3,12 +3,12 @@
 > **Upstream Attribution / 上游项目致谢**
 > 本项目基于 [**iebb/petex**](https://github.com/iebb/petex)（v1.1.21，Apache-2.0 协议）深度定制开发。感谢原作者 [@iebb](https://github.com/iebb) 提供轻量化、优雅的跨平台 Electron 桌宠框架。
 
-## v2.1.0：爱丽丝的女仆手册
+## v2.2.0：轮盘！桃信？小优化！
 
-设置面板换成蓝白像素风的游戏开发部部室。可以在设置里预览爱丽丝支持的全部动作，桌宠也能放大到 520 px。Windows 程序图标换成了闭眼笑探头的女仆爱丽丝。
+右键打开五项轮盘。桃信小窗会跟着爱丽丝移动，支持图片输入以及消息撤回、修改、复制和重新生成。
 
-- [下载 Windows x64 便携版](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.1.0)：解压到新目录，双击 `Start-Petex-Aris.cmd`，爱丽丝已经预置。
-- [历史更新](#历史更新) · [完整更新日志](CHANGELOG.md) · [使用、升级与源码运行说明](docs/v2.1.0.md)
+- [下载 Windows x64 便携版或 macOS Apple Silicon 预览版](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.0)
+- [安装、升级与模型配置](docs/v2.2.0.md) · [完整更新日志](CHANGELOG.md)
 
 下方动图展示早期版本的基本玩法。
 

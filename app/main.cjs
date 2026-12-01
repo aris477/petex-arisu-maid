@@ -1,20 +1,25 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, Tray, nativeImage, nativeTheme, screen, protocol, net, shell, globalShortcut, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, Tray, nativeImage, nativeTheme, screen, protocol, net, shell, globalShortcut, powerMonitor, utilityProcess } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { Library, normalizeSettings } = require('./library.cjs');
-const { seedBundledArisu } = require('./bundled-arisu.cjs');
 const {findArchive, readBuiltins} = require('./codex-builtins.cjs');
 const {DesktopPets}=require('./desktop.cjs');
 const {MAX_PETS,newCompanion}=require('./preferences.cjs');
 const {FullscreenMonitor} = require('./fullscreen.cjs');
 const {resolveLocale,translate,localizeError} = require('./locales.js');
+const {PetWheel}=require('./wheel.cjs');
+const {createChatService,createChatWindow}=require('./wheel-chat.cjs');
+const {seedBundledArisu, upgradeBundledMop}=require('./bundled-arisu.cjs');
 
-const macTrial = process.platform === 'darwin' && app.isPackaged;
-const dataName = macTrial ? 'Arisu Maid Trial' : 'Pedex';
-app.setPath('userData', process.env.PEDEX_DATA_DIR || path.join(app.getPath('appData'), dataName));
-app.setName('Petex');
+const macPreview=process.platform==='darwin'&&app.isPackaged;
+const portable=process.platform==='win32'&&app.isPackaged;
+const appRoot=portable?path.dirname(process.execPath):path.resolve(__dirname,'..');
+const defaultProfile=portable?path.join(appRoot,'data'):path.join(app.getPath('appData'),macPreview?'Arisu Maid Trial':'Arisu Maid');
+app.setPath('userData',process.env.PEDEX_DATA_DIR||defaultProfile);
+app.setName('Arisu Maid');
+if(process.platform==='win32')app.setAppUserModelId('Petex.Arisu.WheelTrial');
 // Anonymous image loads need a CORS-enabled scheme to preserve canvas alpha reads.
 protocol.registerSchemesAsPrivileged([{scheme: 'pet-asset', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true}}]);
 const locked = app.requestSingleInstanceLock();
@@ -30,11 +35,17 @@ function displaysChanged(){
   const next=geometry();if(JSON.stringify(next)===JSON.stringify(displayGeometry))return;
   const structural=value=>value.map(({workArea,...rest})=>rest);
   const workAreaOnly=displayGeometry&&JSON.stringify(structural(next))===JSON.stringify(structural(displayGeometry));
-  displayGeometry=next;
+  displayGeometry=next;wheel.close();
   if(workAreaOnly)desktop.constrain();else applySettings(true);
 }
 const SHORTCUT='CommandOrControl+Shift+P';
 const arisuIcon=path.join(__dirname,'assets','arisu-app.png');
+const wheel=new PetWheel(secure,bounds=>desktop?.setWheelBounds(bounds));
+const chatService=createChatService({utilityProcess,root:appRoot,profile:app.getPath('userData')});
+const chat=createChatWindow({BrowserWindow,Menu,service:chatService,secure,icon:arisuIcon,pasteLabel:()=>t('paste'),onActivityChange:()=>{
+  desktop?.schedule();broadcast();
+}});
+const wheelArt=name=>path.join(__dirname,'assets','wheel',name+'.png');
 const locale=()=>resolveLocale(settings?.language==='auto'?app.getLocale():settings?.language);
 const t=(key,values)=>translate(locale(),key,values);
 const errorText=error=>localizeError(locale(),error);
@@ -45,7 +56,7 @@ const selectedPet = () => pets.find(p => p.id === settings.petId) || pets[0];
 function snapshot(win) {
   const instance=desktop?.fromWindow(win);
   const instances=desktop?[...desktop.instances.values()].map(p=>({id:p.id,petId:desktop.config(p).petId,size:desktop.config(p).size,behaviour:desktop.config(p).behaviour,visible:desktop.config(p).visible,active:desktop.active(p),activity:p.activity,bounds:p.win.getBounds()})):[];
-  return {settings:instance?desktop.config(instance):settings,displaySize:instance?desktop.displaySize(instance):undefined,pets,instanceId:instance?.id,instances,displays:screen.getAllDisplays().map(d=>({id:String(d.id),name:d.label||String(d.id),workArea:d.workArea})),platform:process.platform,version:app.getVersion(),locale:locale(),petActive:instance?desktop.active(instance):petActive(),screenAwake,activityReady,fullscreenHidden,resting:desktop?.routineResting||false,shortcutAvailable,fullscreenAvailable:!!fullscreenMonitor?.available,codexImports:!process.mas,loginAvailable:app.isPackaged&&!process.env.PEDEX_DATA_DIR};
+  return {settings:instance?desktop.config(instance):settings,displaySize:instance?desktop.displaySize(instance):undefined,pets,instanceId:instance?.id,instances,displays:screen.getAllDisplays().map(d=>({id:String(d.id),name:d.label||String(d.id),workArea:d.workArea})),platform:process.platform,version:app.getVersion(),locale:locale(),petActive:instance?desktop.active(instance):petActive(),movementLocked:chat.isOpenFor(instance),screenAwake,activityReady,fullscreenHidden,resting:desktop?.routineResting||false,shortcutAvailable,fullscreenAvailable:!!fullscreenMonitor?.available,codexImports:!process.mas,loginAvailable:false};
 }
 function broadcast() {
   if(quitting)return;
@@ -105,23 +116,53 @@ function showSettings() {
   settingsWindow.once('ready-to-show', () => {settingsWindow.show(); settingsWindow.focus();});
   settingsWindow.on('closed', () => {settingsWindow = null;});
 }
+const zh=()=>locale().startsWith('zh');
+const chatLabel=()=>zh()?'打开桃信':'Open MomoTalk';
+function chatError(error){if(!quitting)dialog.showErrorBox(chatLabel(),error.message);}
+async function showChat(p=desktop?.primary){
+  if(quitting)return;
+  const fallbackArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const getPlacement=()=>{
+    if(!p||p.win.isDestroyed()||!p.win.isVisible())return {anchor:null,area:fallbackArea};
+    const b=p.win.getBounds();
+    const body=p.cling?null:desktop.bodyBox(p);
+    const anchor=body?{x:b.x+body.left,y:b.y+body.top,width:body.right-body.left,height:body.bottom-body.top}:b;
+    return {anchor,area:screen.getDisplayMatching(b).workArea};
+  };
+  try{await chat.open(p,getPlacement);}catch(error){chatError(error);}
+}
+function showChatInBrowser(){
+  return chatService.getURL().then(url=>shell.openExternal(url)).catch(chatError);
+}
+function trayImage(name){
+  if(process.platform!=='win32')return undefined;
+  const image=nativeImage.createFromPath(wheelArt(name));
+  return image.isEmpty()?undefined:image;
+}
 function updateTray() {
   if(!tray||!settings)return;
+  tray.setToolTip(zh()?'爱丽丝桌宠 · 游戏开发部':'Arisu · Game Development Dept.');
+  const primaryHidden=settings.features.multiPet&&!settings.primaryVisible;
   tray.setContextMenu(Menu.buildFromTemplate([
-    {label:`Petex · ${selectedPet().displayName}`,enabled:false},
+    {label:zh()?'游戏开发部 · '+selectedPet().displayName:'Game Development Dept. · '+selectedPet().displayName,icon:trayImage('club'),enabled:false},
+    {type:'separator'},
+    {label:chatLabel(),icon:trayImage('message-circle-more'),click:()=>showChat()},
+    {label:zh()?'在浏览器中打开桃信':'Open MomoTalk in Browser',click:showChatInBrowser},
     {label:t('selectPet'),submenu:pets.map(p=>({label:p.displayName,type:'radio',checked:p.id===settings.petId,click:()=>selectPet(p.id)}))},
     ...(settings.features.multiPet?[{label:t('companions'),submenu:settings.companions.filter(c=>pets.some(p=>p.id===c.petId)).map(c=>({label:pets.find(p=>p.id===c.petId).displayName,type:'checkbox',checked:c.visible,click:()=>enqueue(async()=>{c.visible=!c.visible;applySettings();await library.saveSettings(settings);})}))}]:[]),
     ...(settings.features.toys?[{label:t('throwBall'),enabled:settings.motion&&settings.visible,click:()=>desktop.throwBall()}]:[]),
     ...(selectedPet().mopLeftUrl?[{label:t('mopLeft'),enabled:settings.motion&&settings.visible,click:()=>desktop.requestMop(desktop.primary,'left')}]:[]),
     ...(selectedPet().mopRightUrl?[{label:t('mopRight'),enabled:settings.motion&&settings.visible,click:()=>desktop.requestMop(desktop.primary,'right')}]:[]),
-    {label:t('settings'),click:showSettings},
+    {label:t('settings'),icon:trayImage('settings'),click:showSettings},
     {type:'separator'},
-    {label:t(settings.visible?'hidePet':'showPet'),click:toggleVisible},
+    {label:t(settings.visible&&!primaryHidden?'hidePet':'showPet'),icon:trayImage(settings.visible&&!primaryHidden?'eye-off':'eye'),click:()=>primaryHidden
+      ?enqueue(async()=>{settings.primaryVisible=true;settings.visible=true;applySettings();await library.saveSettings(settings);})
+      :toggleVisible()},
     {label:t(settings.motion?'pauseTray':'resumeTray'),click:()=>enqueue(async()=>{settings.motion=!settings.motion;applySettings();await library.saveSettings(settings);})},
     {label:t('resetTray'),click:()=>enqueue(async()=>{settings.visible=true;resetPosition();applySettings();await library.saveSettings(settings);})},
     {label:t('export'),submenu:[{label:t('exportPet'),enabled:!selectedPet().builtin,click:()=>exportFromMenu('pet')},{label:t('backup'),enabled:pets.some(p=>!p.builtin),click:()=>exportFromMenu('library')}]},
     {type:'separator'},
-    {label:t('quit'),accelerator:'CommandOrControl+Q',click:()=>app.quit()},
+    {label:t('quit'),icon:trayImage('power'),accelerator:'CommandOrControl+Q',click:()=>app.quit()},
   ]));
 }
 function triggerTaskDoneNotice(p=desktop?.primary, metaText='', summaryText='') {
@@ -137,25 +178,51 @@ function triggerTaskDoneNotice(p=desktop?.primary, metaText='', summaryText='') 
 （${summaryText}）`:baseLine;
   desktop.speech(p,{kind:'done',badge:'✦ 任务完成',meta:metaText,text,action:'jumping',duration:8000});
 }
-function petMenu(p=desktop.primary) {
-  desktop.cancelSocial();if(!p.walking?.mopping)p.walking=null;desktop.schedule();
+function menuActions(p){
+  const asset=desktop.pet(p), motion=desktop.config(p).motion;
+  const playable=motion&&!p.cling;
+  const row=(id,label,icon,run,enabled=true)=>({id,label,icon,run,enabled});
+  const action=(key,id,icon)=>row(id,t(key),icon,()=>desktop.action(p,id),playable);
+  return [
+    ...(asset?.pettingV4?[row('petting',zh()?'摸头':t('petting'),'hand-heart',()=>desktop.petting(p),motion)]:[]),
+    action('wave','waving','hand'),
+    action('look','review','scan-eye'),
+    ...(asset?.cleaningUrl?[row('clean',t('cleanScreen'),'spray-can',()=>desktop.action(p,'cleaning10',false,6700),playable)]:[]),
+    ...(asset?.mopLeftUrl?[row('mop-left',t('mopLeft'),'brush',()=>desktop.requestMop(p,'left'),playable&&!p.walking?.mopping)]:[]),
+    ...(asset?.mopRightUrl?[row('mop-right',t('mopRight'),'brush',()=>desktop.requestMop(p,'right'),playable&&!p.walking?.mopping)]:[]),
+    action('wait','waiting','hourglass'),
+    action('work','running','gamepad-2'),
+    action('sad','failed','frown'),
+    action('left','running-left','arrow-left'),
+    action('right','running-right','arrow-right'),
+    action('jump','jumping','move-up'),
+    ...(settings.features.toys?[row('ball',t('throwBall'),'volleyball',()=>desktop.throwBall(),settings.motion)]:[]),
+    row('random',zh()?'随机台词':'Random line','dice-5',()=>{const pool=['waving','jumping','review','waiting','running'];desktop.action(p,pool[Math.floor(Math.random()*pool.length)]);},playable),
+    row('notice',zh()?'测试通知':'Test notice','bell-ring',()=>triggerTaskDoneNotice(p,'耗时 12s','已更新天童爱丽丝女仆发箍与多行气泡高度防截断…')),
+  ];
+}
+async function petMenu(p=desktop.primary,classic=false) {
+  if(!p||p.win.isDestroyed())return;
+  const actions=menuActions(p);
+  if(!classic) {
+    const labels=zh()?{}:
+      {chat:'MomoTalk',actions:'Actions',settings:'Settings',hide:'Hide',quit:'Quit',
+        quitQuestion:'Quit desktop pet?',cancel:'Cancel',back:'Back to wheel',close:'Close wheel',character:'Tendou Arisu',wheel:'Wheel menu'};
+    const controls=[
+      {id:'chat',run:()=>showChat(p)},{id:'settings',run:showSettings},
+      {id:'hide',run:()=>desktop.hide(p)},{id:'quit',run:()=>app.quit()},
+    ];
+    try{
+      await wheel.show({actions,labels,commands:new Map([...actions,...controls].map(item=>[item.id,item]))});
+      return;
+    }catch{wheel.close();}
+  }
+  if(p.win.isDestroyed())return;
+  wheel.close();
   Menu.buildFromTemplate([
-    {label:'💬 随机台词气泡',click:()=>{const pool=['waving','jumping','review','waiting','running'];desktop.action(p,pool[Math.floor(Math.random()*pool.length)]);}},
-    {label:'🎉 测试任务完成提示',click:()=>triggerTaskDoneNotice(p,'耗时 12s','已更新天童爱丽丝女仆发箍与多行气泡高度防截断…')},
+    {label:chatLabel(),click:()=>showChat(p)},
     {type:'separator'},
-    ...(desktop.pet(p)?.pettingV4?[{label:locale().startsWith('zh')?'摸头':t('petting'),click:()=>desktop.petting(p)}]:[]),
-    {label:t('wave'),click:()=>desktop.action(p,'waving')},
-    {label:t('look'),click:()=>desktop.action(p,'review')},
-    ...(desktop.pet(p)?.cleaningUrl?[{label:t('cleanScreen'),click:()=>desktop.action(p,'cleaning10',false,6700)}]:[]),
-    ...(desktop.pet(p)?.mopLeftUrl?[{label:t('mopLeft'),enabled:desktop.config(p).motion,click:()=>desktop.requestMop(p,'left')}]:[]),
-    ...(desktop.pet(p)?.mopRightUrl?[{label:t('mopRight'),enabled:desktop.config(p).motion,click:()=>desktop.requestMop(p,'right')}]:[]),
-    {label:t('wait'),click:()=>desktop.action(p,'waiting')},
-    {label:t('work'),click:()=>desktop.action(p,'running')},
-    {label:t('sad'),click:()=>desktop.action(p,'failed')},
-    {label:t('left'),click:()=>desktop.action(p,'running-left')},
-    {label:t('right'),click:()=>desktop.action(p,'running-right')},
-    {label:t('jump'),click:()=>desktop.action(p,'jumping')},
-    ...(settings.features.toys?[{label:t('throwBall'),enabled:settings.motion,click:()=>desktop.throwBall()}]:[]),
+    ...actions.map(({label,enabled,run})=>({label,enabled,click:run})),
     {type:'separator'},
     {label:t('settings'),click:showSettings},
     {label:t('hidePet'),click:()=>desktop.hide(p)},
@@ -278,7 +345,9 @@ function configureIPC() {
   handler('settings:close',settingsOnly,()=>settingsWindow.close());
   handler('repository:open',settingsOnly,()=>shell.openExternal('https://github.com/iebb/petex'));
   handler('pets:open-folder',settingsOnly,async()=>{const error=await shell.openPath(library.petsPath);if(error)throw new Error(error);});
-  handler('pet:menu',petWindows,function(){petMenu(desktop.fromWindow(this));});
+  handler('pet:menu',petWindows,function(classic){return petMenu(desktop.fromWindow(this),classic===true);});
+  handler('wheel:choose',()=>[wheel.win].filter(Boolean),id=>wheel.choose(id));
+  handler('wheel:close',()=>[wheel.win].filter(Boolean),()=>wheel.close());
   handler('pet:press-start',petWindows,function(){desktop.pressStart(desktop.fromWindow(this));});
   handler('pet:press-end',petWindows,function(){desktop.pressEnd(desktop.fromWindow(this));});
   handler('pet:hit',petWindows,function(hit){desktop.hit(desktop.fromWindow(this),hit);});
@@ -332,10 +401,14 @@ async function showAreaPicker(){
 app.on('second-instance', showSettings);
 app.on('activate', () => {if (library) showSettings();});
 app.on('window-all-closed', () => {});
-app.on('before-quit',()=>{quitting=true;desktop?.dispose();clearInterval(fullscreenTimer);fullscreenMonitor?.stop();globalShortcut.unregisterAll();});
+app.on('before-quit',()=>{quitting=true;wheel.close();chat.stop();desktop?.dispose();clearInterval(fullscreenTimer);fullscreenMonitor?.stop();globalShortcut.unregisterAll();});
 if (locked) app.whenReady().then(async () => {
   library = new Library(app.getPath('userData')); await library.init();
-  if (macTrial) await seedBundledArisu(library, path.join(process.resourcesPath, 'arisu-maid-hd-2x'));
+  if(macPreview){
+    const bundled=path.join(process.resourcesPath,'arisu-maid-hd-2x');
+    await seedBundledArisu(library,bundled);
+    await upgradeBundledMop(library,bundled);
+  }
   settings = await library.settings(); await reloadPets();
   fullscreenMonitor=new FullscreenMonitor();
   fullscreenMonitor.on('change',({fullscreen,locked})=>{
@@ -373,10 +446,10 @@ if (locked) app.whenReady().then(async () => {
       return new Response(response.body, {status: response.status, headers});
     } catch { return new Response('Not found', {status: 404}); }
   });
-  desktop=new DesktopPets({getState:()=>({settings,pets,screenAwake,fullscreenDisplays}),secure,windowOptions,onChange:broadcast,onSave:()=>enqueue(()=>library.saveSettings(settings))});
+  desktop=new DesktopPets({getState:()=>({settings,pets,screenAwake,fullscreenDisplays}),secure,windowOptions,onChange:broadcast,onMotion:()=>chat.follow(),movementLocked:p=>chat.isOpenFor(p),dragPartner:p=>chat.dragPartner(p),onSave:()=>enqueue(()=>library.saveSettings(settings))});
   petWindow=desktop.primary.win;configureIPC();await desktop.primary.ready;applySettings();
   function trayIcon() {
-    if(process.platform==='win32')return nativeImage.createFromPath(arisuIcon).resize({width:32,height:32});
+    if(process.platform==='win32')return trayImage('tray-arisu')||nativeImage.createFromPath(arisuIcon);
     const file = process.platform === 'darwin' ? 'trayTemplate.png' : nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? 'trayLight.png' : 'tray.png';
     const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', file));
     if (process.platform === 'darwin') icon.setTemplateImage(true);
@@ -384,7 +457,6 @@ if (locked) app.whenReady().then(async () => {
   }
   tray = new Tray(trayIcon());
   nativeTheme.on('updated', () => {if (tray && !tray.isDestroyed()) tray.setImage(trayIcon());});
-  tray.setToolTip('Petex');
   tray.on('double-click', showSettings);
   updateTray();
   if (process.platform === 'darwin') app.dock.hide();
@@ -396,7 +468,7 @@ if (locked) app.whenReady().then(async () => {
   screen.on('display-metrics-changed',displaysChanged);
   
   // Monitor Codex session rollout JSONL files & data/notify.json for task completion alerts
-  const codexHome = process.env.PEDEX_CODEX_HOME || process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+  const codexHome = process.env.PEDEX_CODEX_HOME || process.env.CODEX_HOME || path.join(os.homedir(),'.codex');
   const sessionsDir = path.join(codexHome, 'sessions');
   const notifyFile = path.join(app.getPath('userData'), 'notify.json');
   const rolloutOffsets = new Map();

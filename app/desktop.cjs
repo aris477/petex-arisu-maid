@@ -6,6 +6,8 @@ const {DragTracker}=require('./drag.cjs');
 const {snapPosition}=require('./placement.cjs');
 const {resting}=require('./preferences.cjs');
 const {centre,clamp,freeTarget,planInteraction}=require('./social.cjs');
+const {WALK_DURATION}=require('./renderer/random-action-weights.mjs');
+const walkDirection=name=>name==='running-left'?-1:name==='running-right'?1:0;
 
 // Cling atlas geometry (mirrors app/renderer/sprite.js). Kept here too because the
 // window has to be positioned so the cell's rim lands exactly on the screen edge.
@@ -37,6 +39,8 @@ const EDGE_OVERSHOOT=64;
 // after the renderer confirms retraction and the previous speech has disappeared.
 const EDGE_SELF_PEEK_MS=1800;
 const MOP_MS=4000;
+const FOLLOW_TIMER_MS=4;
+const FOLLOW_STEP_MS=13;
 // Keep the accepted rightward distance while preserving the source cadence.
 const MOP_SPEED={left:137.6,right:148};
 
@@ -66,7 +70,7 @@ class DesktopPets {
     const p={id,loaded:false,drag:null,walking:null,busyUntil:0,lastCursor:null,lastPetting:-Infinity,activity:null};
     const {width,height}=normalSize(this.displaySize(p));
     p.win=new BrowserWindow({width,height,minWidth:width,maxWidth:width,minHeight:height,maxHeight:height,useContentSize:true,frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,resizable:false,maximizable:false,minimizable:false,fullscreenable:false,skipTaskbar:true,show:false,title:id==='primary'?'Petex pet':`Petex pet · ${id}`,webPreferences:this.windowOptions()});
-    this.secure(p.win);p.win.setIgnoreMouseEvents(true,{forward:true});this.instances.set(id,p);
+    this.secure(p.win);this.routeMouse(p);this.instances.set(id,p);
     p.win.on('close',e=>{if(!this.disposed){e.preventDefault();this.hide(p);}});
     p.ready=p.win.loadFile(path.join(__dirname,'renderer','pet.html')).then(()=>{if(!this.disposed&&!p.win.isDestroyed()){p.loaded=true;this.place(p);this.refresh();}});
     return p;
@@ -137,12 +141,13 @@ class DesktopPets {
       this.validateCling(p);
       if(!this.active(p)){if(p.walking||p.drag)this.remember(p);p.walking=null;p.drag=null;p.win.hide();}
       else if(!p.win.isVisible())p.win.showInactive();
+      this.routeMouse(p);
       p.bubble?.update();
     }
     if(this.social&&this.social.ids.some(id=>!this.active(this.instances.get(id))))this.cancelSocial();
     if(this.toy&&!this.active(this.instances.get(this.toy.hostId)))this.closeToy();
     if(!this.getState().screenAwake||!this.getState().settings.visible){this.cancelSocial();this.closeToy();}
-    this.schedule();this.onChange();
+    this.schedule();this.onChange();this.onMotion?.();
   }
   constrain() {
     if(this.disposed)return;
@@ -165,8 +170,17 @@ class DesktopPets {
   schedule() {
     if(this.disposed){clearInterval(this.timer);this.timer=null;this.interval=0;return;}
     const active=[...this.instances.values()].filter(p=>this.active(p));
-    const interval=!active.length?0:active.some(p=>p.drag)?16:active.some(p=>p.walking)||this.toy?33:active.some(p=>this.config(p).motion)?16:120;
-    if(interval===this.interval)return;clearInterval(this.timer);this.interval=interval;this.timer=interval?setInterval(()=>this.tick(),interval):null;
+    const following=active.some(p=>p.walking&&this.movementLocked?.(p));
+    // A short Windows timer can still wake only on a ~16 ms system tick.
+    const interval=!active.length?0:following&&process.platform==='win32'?FOLLOW_TIMER_MS:following||active.some(p=>p.drag)?16:active.some(p=>p.walking)||this.toy?33:active.some(p=>this.config(p).motion)?16:120;
+    if(interval===this.interval)return;clearInterval(this.timer);this.interval=interval;
+    let lastStep=-Infinity;
+    this.timer=interval?setInterval(()=>{
+      const now=performance.now();
+      if(interval===FOLLOW_TIMER_MS&&now-lastStep<FOLLOW_STEP_MS)return;
+      lastStep=now;
+      this.tick();
+    },interval):null;
   }
   tick() {
     if(this.disposed)return;
@@ -183,6 +197,25 @@ class DesktopPets {
           if(p.cling){this.detachCling(p,true);const nb=p.win.getBounds();p.drag.offset={x:cursor.x-nb.x,y:cursor.y-nb.y};p.dragStart={...nb};}
         }
         if(movement.dragging){
+          if(!p.drag.group){
+            const partner=this.dragPartner?.(p);
+            if(partner){
+              const b=p.win.getBounds(),box=this.bodyBox(p),c=partner.bounds;
+              p.drag.group={partner,dimensions:normalSize(this.displaySize(p)),dx:c.x-b.x,dy:c.y-b.y,
+                left:Math.min(box.left,c.x-b.x),top:Math.min(box.top,c.y-b.y),
+                right:Math.max(box.right,c.x-b.x+c.width),bottom:Math.max(box.bottom,c.y-b.y+c.height)};
+            }
+          }
+          const group=p.drag.group;
+          if(group){
+            const work=this.workspace(p),b=p.win.getBounds();
+            const limit=(n,lo,hi)=>Math.round(Math.max(lo,Math.min(hi,n)));
+            const x=limit(movement.position.x,work.x+3-group.left,work.x+work.width-3-group.right);
+            const y=limit(movement.position.y,work.y+3-group.top,work.y+work.height-3-group.bottom);
+            if(b.x!==x||b.y!==y)p.win.setBounds({x,y,...group.dimensions});
+            group.partner.move(x+group.dx,y+group.dy);
+            p.clingLock=null;
+          }else{
           const {width:winW,height:winH}=normalSize(this.displaySize(p));
           // A normal clamp would pin the window inside the work area, and since her body
           // starts ~113 px in from the window's left edge, her body could then never get
@@ -195,6 +228,7 @@ class DesktopPets {
           p.win.setBounds({x:Math.round(pos.x),y:Math.round(pos.y),width:winW,height:winH});
           // Keep the first eligible direction while dragging through a corner.
           p.clingLock=this.clingSideFor(p,p.win.getBounds(),this.edgeSides(p),p.clingLock);
+          }
         }
       }
       if(p.walking){
@@ -202,7 +236,7 @@ class DesktopPets {
         const candidate={x:Math.round(w.origin.x+(w.target.x-w.origin.x)*eased),y:Math.round(w.origin.y+(w.target.y-w.origin.y)*eased)};
         const dimensions=normalSize(this.displaySize(p));
         const target=freeTarget({...bounds,...dimensions},candidate,this.obstacles(p),this.area(p));
-        p.win.setBounds({...target,...dimensions});
+        if(bounds.x!==target.x||bounds.y!==target.y)p.win.setBounds({...target,...dimensions});
         const blocked=target.x!==candidate.x||target.y!==candidate.y;
         if(progress>=1||blocked){
           if(w.mopping&&blocked)this.cancelMop(p);
@@ -238,11 +272,12 @@ class DesktopPets {
       p.lastCursor=cursor;p.win.webContents.send('pet:cursor',{x:cursor.x-b.x,y:cursor.y-b.y,dragging:movement?.dragging||false,direction:movement?.direction||null,dragGaze:movement?.gaze||null,walking:!!p.walking,socialGaze,socialUntil:this.social?now+250:0});
     }
     if(this.social){
-      while(this.social.steps.length&&now-this.social.started>=this.social.steps[0].at){const step=this.social.steps.shift(),p=this.instances.get(step.id);if(p&&this.active(p)&&!p.drag){if(step.target)this.move(p,step.target,step.duration,step.name);else this.action(p,step.name,true);}}
+      while(this.social.steps.length&&now-this.social.started>=this.social.steps[0].at){const step=this.social.steps.shift(),p=this.instances.get(step.id);if(p&&this.active(p)&&!p.drag&&!this.movementLocked?.(p)){if(step.target)this.move(p,step.target,step.duration,step.name);else this.action(p,step.name,true);}}
       if(now>=this.social.until)this.cancelSocial();
     }
     if(this.toy)this.tickToy(now,cursor);
     if(now-this.lastAmbient>=1000){this.lastAmbient=now;this.ambient(now);}
+    this.onMotion?.();
   }
   obstacles(p){return [...this.instances.values()].filter(other=>other!==p&&this.active(other)).map(other=>other.win.getBounds());}
   mopUrl(p,direction){
@@ -261,7 +296,7 @@ class DesktopPets {
   }
   allowsAutomaticMop(p,direction){
     const config=this.config(p);
-    return config.randomAnimations&&config.behaviour!=='quiet'&&config.randomActionWeights?.['mop-'+direction]>0;
+    return !this.movementLocked?.(p)&&config.randomAnimations&&config.behaviour!=='quiet'&&config.randomActionWeights?.['mop-'+direction]>0;
   }
   startMop(p,token){
     const request=p?.mopRequest;
@@ -295,17 +330,27 @@ class DesktopPets {
     if(name)this.action(p,name,true,duration);this.schedule();
   }
   wander(p,name,duration) {
+    if(this.movementLocked?.(p))return;
     const config=this.config(p);
-    if(!this.active(p)||!config.motion||!config.randomAnimations||p.drag||p.cling||!['running-left','running-right'].includes(name)||!Number.isFinite(duration)||duration<250||duration>3600)throw Object.assign(new Error(),{key:'walkError'});
+    const direction=walkDirection(name);
+    if(!this.active(p)||!config.motion||!config.randomAnimations||p.drag||p.cling||!direction||!Number.isFinite(duration)||duration<250||duration>3600)throw Object.assign(new Error(),{key:'walkError'});
     if(this.social?.ids.includes(p.id))return;
-    const b=p.win.getBounds();this.move(p,{x:b.x+(name==='running-left'?-1:1)*Math.max(24,Math.min(96,this.displaySize(p)*.65)),y:b.y},duration);
+    this.walk(p,direction,duration);
+  }
+  walk(p,direction,duration) {
+    const {x,y}=p.win.getBounds(),distance=Math.max(24,Math.min(96,this.displaySize(p)*.65));
+    this.move(p,{x:x+direction*distance,y},duration);
   }
   action(p,name,coordinated=false,duration) {
     // While clinging she is tucked into the edge and the renderer refuses to draw
     // actions, so performing one would only yank her off the edge for nothing.
     if(!p||!this.active(p)||!this.config(p).motion||p.drag||p.cling)return;
     p.mopRequest=null;
-    if(!coordinated){this.cancelSocial();p.walking=null;}
+    if(!coordinated){
+      this.cancelSocial();p.walking=null;
+      const direction=walkDirection(name);
+      if(direction){duration??=WALK_DURATION;this.walk(p,direction,duration);}
+    }
     p.busyUntil=performance.now()+(duration||3600);p.activity=name;p.win.webContents.send('pet:action',duration?{name,duration}:name);this.schedule();
   }
   speech(p,payload) {
@@ -321,11 +366,18 @@ class DesktopPets {
     }
     target.win.webContents.send('pet:speech',payload);
   }
+  setWheelBounds(bounds){
+    this.wheelBounds=bounds;
+    for(const p of this.instances.values()){
+      this.routeMouse(p);
+      p.bubble?.update();
+    }
+  }
   showBubble(p,payload){
     if(!p?.cling||!this.active(p)||!payload||typeof payload.text!=='string')return false;
     const clean={text:payload.text.slice(0,4000),duration:Math.max(500,Math.min(30000,Number(payload.duration)||3200))};
     for(const key of ['badge','meta','kind'])if(typeof payload[key]==='string')clean[key]=payload[key].slice(0,100);
-    if(!p.bubble||p.bubble.destroyed)p.bubble=new SpeechWindow({owner:p,windowOptions:this.windowOptions,secure:this.secure,isActive:()=>this.active(p),getArea:()=>this.area(p),getConfig:()=>this.config(p)});
+    if(!p.bubble||p.bubble.destroyed)p.bubble=new SpeechWindow({owner:p,windowOptions:this.windowOptions,secure:this.secure,isActive:()=>this.active(p),getArea:()=>this.area(p),getConfig:()=>this.config(p),getWheelBounds:()=>this.wheelBounds});
     p.bubble.show(clean);return true;
   }
   bubbleReady(win){
@@ -344,7 +396,7 @@ class DesktopPets {
     p.drag=new DragTracker(screen.getCursorScreenPoint(),p.win.getBounds(),performance.now());
     // Where she started, so pressEnd can tell "carried away" from "dropped at the edge".
     p.dragStart={...p.win.getBounds()};
-    p.win.setIgnoreMouseEvents(false);this.schedule();
+    this.routeMouse(p);this.schedule();
   }
   // Leave the cling state without moving her far: resize to the normal window shape and
   // keep her visible body roughly where it was, so she does not teleport when grabbed.
@@ -376,8 +428,12 @@ class DesktopPets {
   }
   pressEnd(p) {
     if(p.drag){
-      const wasDragging=p.drag.dragging;p.drag=null;
+      const {dragging:wasDragging,group}=p.drag;p.drag=null;
       const fromCling=p.clingPress;p.clingPress=false;
+      if(group){
+        p.dragStart=null;p.clingLock=null;p.busyUntil=performance.now()+3000;
+        this.remember(p);this.refresh();this.onSave();return;
+      }
       // A click on a clinging pet just talks to her: she keeps hanging on the wall.
       if(fromCling&&!wasDragging){p.busyUntil=performance.now()+3000;this.refresh();this.onSave();return;}
       const {width:winW,height:winH}=normalSize(this.displaySize(p));
@@ -392,7 +448,7 @@ class DesktopPets {
       const derivedFromCling=fromCling&&wasDragging;
       // Try the grab on the raw drop position first. Clamping first would pull the window
       // back inside the screen and destroy the "her body is at the edge" state.
-      const grabbed=wasDragging&&!derivedFromCling&&this.tryGrab(p,bounds);
+      const grabbed=wasDragging&&!derivedFromCling&&!this.movementLocked?.(p)&&this.tryGrab(p,bounds);
       if(!grabbed){
         // Clamp against the drag area, not the work area. During the drag the window is
         // allowed to hang off the screen by her own body padding (see tick), so a plain
@@ -402,7 +458,7 @@ class DesktopPets {
         const box=this.bodyBox(p),area=this.area(p);
         const slack={left:box.left,right:winW-box.right,top:box.top,bottom:winH-box.bottom};
         const dragArea={x:area.x-slack.left,y:area.y-slack.top,width:area.width+slack.left+slack.right,height:area.height+slack.top+slack.bottom};
-        const position=wasDragging&&this.getState().settings.snapEdges?snapPosition(bounds,dragArea):clamp(bounds,dragArea);
+        const position=wasDragging&&!this.movementLocked?.(p)&&this.getState().settings.snapEdges?snapPosition(bounds,dragArea):clamp(bounds,dragArea);
         p.win.setBounds({x:Math.round(position.x),y:Math.round(position.y),width:winW,height:winH});
         this.remember(p);
       }
@@ -412,7 +468,17 @@ class DesktopPets {
     p.clingPress=false;
     p.busyUntil=performance.now()+3000;this.refresh();this.onSave();
   }
-  hit(p,value){if(!p.drag)p.win.setIgnoreMouseEvents(value!==true,{forward:true});}
+  routeMouse(p){
+    if(p.win.isDestroyed())return;
+    // A transparent pet window must not forward mouse moves to Chromium behind the wheel.
+    const mode=this.wheelBounds?'wheel':p.drag||p.mouseHit?'capture':'forward';
+    if(p.mouseRoute===mode)return;
+    p.mouseRoute=mode;
+    if(mode==='wheel')p.win.setIgnoreMouseEvents(true,{forward:false});
+    else if(mode==='capture')p.win.setIgnoreMouseEvents(false);
+    else p.win.setIgnoreMouseEvents(true,{forward:true});
+  }
+  hit(p,value){p.mouseHit=value===true;this.routeMouse(p);}
 
   /* ---------------- edge cling (抓边探头) ---------------- */
   // Where the character's silhouette sits inside its window, in window pixels. The
@@ -539,7 +605,7 @@ class DesktopPets {
   socialPlan(kind,force=false) {
     const {settings}=this.getState(),now=performance.now();
     if(!settings.features.interactions||!settings.features.multiPet||!settings.motion||this.routineResting||this.social)return false;
-    const candidates=[...this.instances.values()].filter(p=>this.active(p)&&!p.drag&&!p.walking&&this.config(p).behaviour!=='quiet'&&(force||p.busyUntil<=now));
+    const candidates=[...this.instances.values()].filter(p=>this.active(p)&&!p.drag&&!p.walking&&!this.movementLocked?.(p)&&this.config(p).behaviour!=='quiet'&&(force||p.busyUntil<=now));
     let pair=null,best=Infinity;
     for(let i=0;i<candidates.length;i++)for(let j=i+1;j<candidates.length;j++){const a=candidates[i],b=candidates[j];if(screen.getDisplayMatching(a.win.getBounds()).id!==screen.getDisplayMatching(b.win.getBounds()).id)continue;const ac=centre(a.win.getBounds()),bc=centre(b.win.getBounds()),distance=Math.hypot(ac.x-bc.x,ac.y-bc.y);if(distance<best&&distance<800){pair=[a,b];best=distance;}}
     if(!pair)return false;
@@ -570,7 +636,7 @@ class DesktopPets {
     if(toy.drag){toy.vx=Math.max(-1,Math.min(1,(cursor.x-16-toy.x)/Math.max(dt,1)));toy.vy=Math.max(-1,Math.min(1,(cursor.y-16-toy.y)/Math.max(dt,1)));toy.x=cursor.x-16;toy.y=cursor.y-16;}
     else{toy.vy+=.0012*dt;toy.x+=toy.vx*dt;toy.y+=toy.vy*dt;if(toy.x<=area.x||toy.x+32>=area.x+area.width){toy.vx*=-.7;toy.x=Math.max(area.x,Math.min(toy.x,area.x+area.width-32));}if(toy.y+32>=area.y+area.height){toy.y=area.y+area.height-32;toy.vy=Math.abs(toy.vy)<.07?0:-toy.vy*.6;toy.vx*=.95;}toy.y=Math.max(area.y,toy.y);}
     toy.win.setPosition(Math.round(toy.x),Math.round(toy.y));
-    if(!toy.drag&&now>=toy.nextChase){toy.nextChase=now+2000;for(const p of this.instances.values()){const config=this.config(p);if(!this.active(p)||p.drag||p.walking||config.behaviour==='quiet'||this.routineResting)continue;const b=p.win.getBounds(),target=clamp({...b,x:toy.x-b.width/2+16,y:toy.y-b.height+20},this.area(p));if(Math.hypot(b.x-target.x,b.y-target.y)<50)this.action(p,'jumping');else this.move(p,target,1600,target.x>=b.x?'running-right':'running-left');}}
+    if(!toy.drag&&now>=toy.nextChase){toy.nextChase=now+2000;for(const p of this.instances.values()){const config=this.config(p);if(!this.active(p)||p.drag||p.walking||this.movementLocked?.(p)||config.behaviour==='quiet'||this.routineResting)continue;const b=p.win.getBounds(),target=clamp({...b,x:toy.x-b.width/2+16,y:toy.y-b.height+20},this.area(p));if(Math.hypot(b.x-target.x,b.y-target.y)<50)this.action(p,'jumping');else this.move(p,target,1600,target.x>=b.x?'running-right':'running-left');}}
   }
   closeToy(){if(this.toy){const win=this.toy.win;this.toy=null;if(!win.isDestroyed())win.destroy();}this.schedule();}
   dispose(){

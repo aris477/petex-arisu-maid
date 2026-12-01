@@ -1,6 +1,6 @@
 import './edge-config.js';
 import {drawCleaningEffects} from './cleaning-effects.js';
-import {ACTIONS, DEFAULT_ACTION_WEIGHTS, availableAnimations} from './random-action-weights.mjs';
+import {ACTIONS, DEFAULT_ACTION_WEIGHTS, availableAnimations, WALK_ANIMATION} from './random-action-weights.mjs';
 export {availableAnimations};
 const EdgeGeometry=globalThis.PetexEdge;
 export const edgeHitBand=EdgeGeometry.hitBand;
@@ -14,8 +14,8 @@ export const edgeHitBand=EdgeGeometry.hitBand;
 export const ANIMATIONS = {
   // 0 300 · mid(0→1) 300 · 1 160 · 2 160 · 3 200 · 4 200 · 5 340 · mid(5→0) 340
   idle: {row: 0, frames: [0,6,1,2,3,4,5,7], durations: [300,300,160,160,200,200,340,340], cycles: 1},
-  'running-right': {row: 1, durations: [165,165,165,165,165,165,165,260], cycles: 2},
-  'running-left': {row: 2, durations: [165,165,165,165,165,165,165,260], cycles: 2},
+  'running-right': {row: 1, ...WALK_ANIMATION},
+  'running-left': {row: 2, ...WALK_ANIMATION},
   // 0 220 · 1 220 · 2 110 · mid(2→3) 110 · 3 190 · mid(3→0) 190
   waving: {row: 3, frames: [0,1,2,4,3,5], durations: [220,220,110,110,190,190], cycles: 3},
   jumping: {row: 4, durations: [200,190,220,190,360], cycles: 2},
@@ -48,6 +48,43 @@ const CLEANING_START_MS = 500;
 const CLEANING_DURATION = CLEANING.frames*1000/CLEANING.fps-CLEANING_START_MS;
 const MOP = {width:384,height:416,columns:10,frames:150,fps:30};
 const MOP_DURATION = 4000;
+const ACTION_ART={
+  petting3:['pettingUrl','_pettingImage',PETTING],
+  failed:['sadUrl','_sadImage',SAD],
+  review:['lookUrl','_lookImage',LOOK],
+  waving:['waveUrl','_waveImage',WAVE],
+};
+function loadAtlas(url){
+  const image=new Image();image.crossOrigin='anonymous';image.src=url;
+  return image.decode().then(()=>image);
+}
+export async function drawPetPortrait(canvas,pet){
+  canvas.width=384;canvas.height=416;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(pet.builtin){
+    ctx.save();ctx.scale(2,2);drawMiso(ctx,0,'idle',null,false,0);ctx.restore();
+  }else{
+    const image=await loadAtlas(pet.assetUrl);
+    const s=image.naturalWidth===3072?2:1;
+    ctx.drawImage(image,0,0,192*s,208*s,0,0,384,416);
+  }
+}
+async function loadActionStrips(url,meta,startMs,endMs){
+  const image=await loadAtlas(url);
+  const {width,height,columns,frames,fps}=meta;
+  const first=Math.floor(startMs*fps/1000),end=Math.min(frames,Math.ceil(endMs*fps/1000));
+  if(image.naturalWidth!==columns*width||image.naturalHeight!==Math.ceil(frames/columns)*height)return null;
+  const firstRow=Math.floor(first/columns),endRow=Math.ceil(end/columns);
+  const results=await Promise.allSettled(Array.from({length:endRow-firstRow},(_,index)=>{
+    const row=firstRow+index,from=Math.max(0,first-row*columns),to=Math.min(columns,end-row*columns);
+    return createImageBitmap(image,from*width,row*height,(to-from)*width,height).then(bitmap=>({row,from,bitmap}));
+  }));
+  const strips=[];
+  for(const result of results)if(result.status==='fulfilled')strips[result.value.row]=result.value;
+  if(results.every(result=>result.status==='fulfilled'))return strips;
+  closeStrips(strips);return null;
+}
+function closeStrips(strips){strips?.forEach(({bitmap})=>bitmap.close());}
 const isMop = name=>name==='mop-left'||name==='mop-right';
 function actionDuration(name, extendedSad=false, extendedLook=false, extendedWave=false) {
   if(name==='cleaning10')return CLEANING_DURATION;
@@ -209,13 +246,13 @@ export function drawMiso(ctx, time = 0, state = 'idle', gaze = null, motion = tr
   ctx.restore();
 }
 export class PetSprite {
-  constructor(canvas) {
+  constructor(canvas,{preview=false}={}) {
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{willReadFrequently:true});
     this.pet=null;this.image=null;this._sadImage=null;this._playingSad=false;this._lookImage=null;this._playingLook=false;this.state='idle';this.started=performance.now();
     this._pettingImage=null;this._playingPetting=false;
     this._motion=true;this._gaze=null;this._active=true;this.timer=null;this._sadRaf=null;this.stopped=false;
     this.metrics=null;this._mode=undefined;this._fadeAt=-Infinity;this._fadeCanvas=null;this.breathOrigin=performance.now();
-    this._edgeImage=null;this._edge=null;this._edgeTimer=null;this._edgeRaf=null;
+    this._edgeImage=null;this._edge=null;this._edgeTimer=null;this._edgeRaf=null;this._preview=preview;
     canvas.width=384;canvas.height=416;
     this.visibility=()=>this.refresh();
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',this.visibility);
@@ -255,50 +292,28 @@ export class PetSprite {
   get active(){return this._active;}
   set active(value){if(this._active!==!!value){this._active=!!value;this.started=performance.now();this.refresh();}}
   setPet(pet) {
-    if(this.pet?.id===pet.id)return this._petLoad||Promise.resolve();
+    if(this.pet?.id===pet?.id)return this._petLoad||Promise.resolve();
     this._playingSad=false;this._sadImage=null;this._playingLook=false;this._lookImage=null;this._playingWave=false;this._waveImage=null;
     this._playingPetting=false;this._pettingImage=null;
-    this._cleaningRows?.forEach(row=>row.close());this._cleaningRows=null;this._cleaningLoad=null;
-    this._mopAtlases?.forEach(slot=>slot.rows?.forEach(row=>row.close()));
+    closeStrips(this._cleaningRows);this._cleaningRows=null;this._cleaningLoad=null;
+    this._mopAtlases?.forEach(slot=>closeStrips(slot.rows));
     this._mopAtlases=new Map();
-    this.releaseEdge();this._edgeImage=null;this.pet=pet;this.image=null;this.metrics=null;this._mode=undefined;this._fadeAt=-Infinity;this.started=performance.now();this.refresh();
+    this._actionImageLoads=new Map();
+    this.releaseEdge();this._edgeImage=null;this._edgeBoundsImage=null;this._edgeBounds=null;this.pet=pet;this.image=null;this.metrics=null;this._mode=undefined;this._fadeAt=-Infinity;this.started=performance.now();this.refresh();
+    const loads=this._actionImageLoads;
     this._petLoad=(async()=>{
-    if(!pet.builtin){
-      const image=new Image();image.crossOrigin='anonymous';image.src=pet.assetUrl;
-      await image.decode();
-      if(this.pet.id===pet.id){this.image=image;this.metrics=measureAtlas(image);this.refresh();}
-      if(pet.pettingUrl){
-        const pat=new Image();pat.crossOrigin='anonymous';pat.src=pet.pettingUrl;
-        pat.decode().then(()=>{
-          if(this.pet===pet && pat.naturalWidth===PETTING.columns*PETTING.width
-            && pat.naturalHeight===Math.ceil(PETTING.frames/PETTING.columns)*PETTING.height)this._pettingImage=pat;
-        }).catch(()=>{});
-      }
-      if(pet.sadUrl){
-        const sad=new Image();sad.crossOrigin='anonymous';sad.src=pet.sadUrl;
-        sad.decode().then(()=>{
-          if(this.pet===pet && sad.naturalWidth===SAD.columns*SAD.width
-            && sad.naturalHeight===Math.ceil(SAD.frames/SAD.columns)*SAD.height)this._sadImage=sad;
-        }).catch(()=>{});
-      }
-      if(pet.lookUrl){
-        const look=new Image();look.crossOrigin='anonymous';look.src=pet.lookUrl;
-        look.decode().then(()=>{
-          if(this.pet===pet && look.naturalWidth===LOOK.columns*LOOK.width
-            && look.naturalHeight===Math.ceil(LOOK.frames/LOOK.columns)*LOOK.height)this._lookImage=look;
-        }).catch(()=>{});
-      }
-      if(pet.waveUrl){
-        const wave=new Image();wave.crossOrigin='anonymous';wave.src=pet.waveUrl;
-        wave.decode().then(()=>{
-          if(this.pet===pet && wave.naturalWidth===WAVE.columns*WAVE.width
-            && wave.naturalHeight===Math.ceil(WAVE.frames/WAVE.columns)*WAVE.height)this._waveImage=wave;
-        }).catch(()=>{});
-      }
+    if(pet&&!pet.builtin){
+      const image=await loadAtlas(pet.assetUrl);
+      if(this._actionImageLoads!==loads)return;
+      this.image=image;this.metrics=measureAtlas(image);this.refresh();
+      if(this._preview)return;
+      for(const name of Object.keys(ACTION_ART))this.prepareActionImage(name);
       // The cling artwork is optional: a pet without it keeps the old behaviour.
       if(pet.edgeUrl){
-        const edge=new Image();edge.crossOrigin='anonymous';edge.src=pet.edgeUrl;
-        try{await edge.decode();if(this.pet.id===pet.id)this._edgeImage=edge;}catch{if(this.pet.id===pet.id)this._edgeImage=null;}
+        try{
+          const edge=await loadAtlas(pet.edgeUrl);
+          if(this._actionImageLoads===loads)this._edgeImage=edge;
+        }catch{}
       }
     }
     })();
@@ -421,19 +436,27 @@ export class PetSprite {
   get hasWave(){return !!this._waveImage;}
   get hasPetting(){return !!this._pettingImage;}
   get hasCleaning(){return !!this._cleaningRows;}
+  prepareActionImage(name){
+    const art=ACTION_ART[name];
+    if(!art)return Promise.resolve(true);
+    const [asset,slot,{width,height,columns,frames}]=art;
+    if(!this.pet?.[asset])return Promise.resolve(false);
+    const loads=this._actionImageLoads;
+    if(!loads.has(name))loads.set(name,loadAtlas(this.pet[asset]).then(image=>{
+      if(this._actionImageLoads!==loads||image.naturalWidth!==columns*width||
+        image.naturalHeight!==Math.ceil(frames/columns)*height)return false;
+      this[slot]=image;return true;
+    }).catch(()=>false));
+    return loads.get(name);
+  }
   prepareCleaning(){
     const pet=this.pet;
     if(!pet?.cleaningUrl)return Promise.resolve(false);
     return this._cleaningLoad??=(async()=>{
-      const image=new Image();image.crossOrigin='anonymous';image.src=pet.cleaningUrl;
-      const rows=Math.ceil(CLEANING.frames/CLEANING.columns),width=CLEANING.columns*CLEANING.width;
-      await image.decode();
-      if(this.pet!==pet||image.naturalWidth!==width||image.naturalHeight!==rows*CLEANING.height)return false;
-      const bitmaps=await Promise.allSettled(Array.from({length:rows},(_,row)=>
-        createImageBitmap(image,0,row*CLEANING.height,width,CLEANING.height)));
-      const strips=bitmaps.flatMap(item=>item.status==='fulfilled'?[item.value]:[]);
-      if(this.pet===pet&&strips.length===rows){this._cleaningRows=strips;return true;}
-      strips.forEach(strip=>strip.close());
+      const loads=this._actionImageLoads;
+      const strips=await loadActionStrips(pet.cleaningUrl,CLEANING,CLEANING_START_MS,CLEANING_DURATION+CLEANING_START_MS);
+      if(strips&&this._actionImageLoads===loads){this._cleaningRows=strips;return true;}
+      closeStrips(strips);
       return false;
     })().catch(()=>false);
   }
@@ -444,15 +467,9 @@ export class PetSprite {
     if(cached)return cached.load;
     const slot={rows:null,load:null};atlases.set(name,slot);
     slot.load=(async()=>{
-      const image=new Image();image.crossOrigin='anonymous';image.src=url;
-      await image.decode();
-      const width=MOP.columns*MOP.width,rows=Math.ceil(MOP.frames/MOP.columns);
-      if(this.pet!==pet||image.naturalWidth!==width||image.naturalHeight!==rows*MOP.height)return false;
-      const results=await Promise.allSettled(Array.from({length:rows},(_,row)=>
-        createImageBitmap(image,0,row*MOP.height,width,MOP.height)));
-      const strips=results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]);
-      if(this.pet===pet&&strips.length===rows){slot.rows=strips;return true;}
-      strips.forEach(strip=>strip.close());
+      const strips=await loadActionStrips(url,MOP,0,MOP_DURATION);
+      if(strips&&this._mopAtlases===atlases){slot.rows=strips;return true;}
+      closeStrips(strips);
       return false;
     })().catch(()=>false).then(ready=>{
       if(!ready&&atlases.get(name)===slot)atlases.delete(name);
@@ -480,8 +497,8 @@ export class PetSprite {
     if(this.renderKey!==key){
       this.renderKey=key;
       this.ctx.clearRect(0,0,width,height);
-      const row=Math.floor(frame/columns),strips=Array.isArray(atlas);
-      this.ctx.drawImage(strips?atlas[row]:atlas,(frame%columns)*width,strips?0:row*height,width,height,0,0,width,height);
+      const row=Math.floor(frame/columns),strip=Array.isArray(atlas)?atlas[row]:null;
+      this.ctx.drawImage(strip?strip.bitmap:atlas,(frame%columns-(strip?.from??0))*width,strip?0:row*height,width,height,0,0,width,height);
       if(prefix==='cleaning')drawCleaningEffects(this.ctx,frame*1000/meta.fps);
     }
     clearTimeout(this.timer);this.timer=null;

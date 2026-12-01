@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>爱丽丝 · 游戏开发部</title>
+<link rel="stylesheet" href="wheel.css">
+</head>
+<body>
+<main class="board" aria-label="爱丽丝">
+  <section id="home" class="view wheel-view" aria-label="轮盘" hidden>
+    <svg class="wheel-outline" viewBox="0 0 360 360" aria-hidden="true">
+      <circle cx="180" cy="178" r="133" class="orbit"/>
+      <circle cx="180" cy="178" r="109" class="spokes"/>
+      <circle cx="180" cy="178" r="98" class="track"/>
+      <path d="M180 75v9m103 94h-9m-94 103v-9m-103-94h9" class="ticks"/>
+    </svg>
+    <button id="center" class="hub" type="button" aria-label="关闭轮盘">
+      <span class="hub-face"><img src="../assets/arisu-app.png" alt=""></span>
+      <span class="hub-cat"><img src="../assets/clubroom/gdd-cat.png" alt=""></span>
+    </button>
+    <div id="slots"></div>
+    <div class="signature"><span></span><b id="character-name">天童爱丽丝</b><span></span></div>
+  </section>
+  <section id="actions" class="view subview" aria-labelledby="action-title" hidden>
+    <header><button class="return" type="button" data-return aria-label="返回轮盘"></button><h1 id="action-title">动作</h1><img src="../assets/clubroom/gdd-cat.png" alt=""></header>
+    <div id="action-list" class="action-list"></div>
+  </section>
+  <section id="confirm" class="view subview confirmation" aria-labelledby="confirm-title" hidden>
+    <header><button class="return" type="button" data-return aria-label="返回轮盘"></button><h1 id="confirm-title">退出桌宠？</h1><img src="../assets/clubroom/gdd-cat.png" alt=""></header>
+    <div class="confirm-buttons"><button id="cancel" type="button">取消</button><button id="quit" type="button">退出</button></div>
+  </section>
+</main>
+<script src="wheel.js"></script>
+</body>
+</html>

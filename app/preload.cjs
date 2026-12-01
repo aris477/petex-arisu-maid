@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld('pedex', {
   openRepository: () => invoke('repository:open'),
   openPetsFolder: () => invoke('pets:open-folder'),
   closeSettings: () => invoke('settings:close'),
-  menu: () => invoke('pet:menu'),
+  menu: classic => invoke('pet:menu',classic),
   pressStart: () => invoke('pet:press-start'),
   pressEnd: () => invoke('pet:press-end'),
   hit: value => invoke('pet:hit', value),

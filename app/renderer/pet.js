@@ -5,7 +5,7 @@ const api=window.pedex,canvas=document.getElementById('pet'),sprite=new PetSprit
 const bubbleEl=document.getElementById('speech-bubble'),tagEl=document.getElementById('speech-tag'),badgeEl=document.getElementById('speech-badge-text'),metaEl=document.getElementById('speech-meta'),textEl=document.getElementById('speech-text');
 const randomAnimations=new RandomAnimations();
 const HOLD_MS=550,DRAG_THRESHOLD=6;
-let settings,selectedPet,active=false,down=null,dragging=false,lastHit=null,actionUntil=0,holdTimer=null,behaviourTimer=null,socialUntil=0,strokes=[],lastStroke=null,strokeDirection=0;
+let settings,selectedPet,active=false,movementLocked=false,down=null,dragging=false,lastHit=null,actionUntil=0,holdTimer=null,behaviourTimer=null,socialUntil=0,strokes=[],lastStroke=null,strokeDirection=0;
 // Declared up here, not next to the cling handlers: render() reads it, and render can be
 // invoked from a promise before the cling section of this module has been evaluated.
 let clinging=null;
@@ -217,8 +217,9 @@ function plan() {
   if(now<socialUntil){behaviourTimer=setTimeout(plan,Math.max(1,socialUntil-now));return;}
   if(now<actionUntil){behaviourTimer=setTimeout(plan,Math.max(1,actionUntil-now));return;}
   if(sprite.state!=='idle'){sprite.action('idle');actionUntil=0;}
+  const weights=movementLocked?{...settings.randomActionWeights,'running-left':0,'running-right':0,'mop-left':0,'mop-right':0}:settings.randomActionWeights;
   const next=randomAnimations.next(selectedPet,now,settings.randomAnimations,false,settings.behaviour,
-    sprite.hasSad,sprite.hasLook,sprite.hasWave,settings.randomActionWeights,{cleaning10:sprite.hasCleaning});
+    sprite.hasSad,sprite.hasLook,sprite.hasWave,weights,{cleaning10:sprite.hasCleaning});
   if(next){
     const definition=ACTIONS[next.name];
     if(definition.mop){
@@ -297,6 +298,8 @@ async function action(value,fromPress=false,withBubble=true){
 function render(state){
   document.documentElement.lang=state.locale;canvas.setAttribute('aria-label',globalThis.PetexI18n.translate(state.locale,'petInstructions'));
   const next=state.settings,pet=state.pets.find(p=>p.id===next.petId)||state.pets[0];
+  const movementChanged=movementLocked!==!!state.movementLocked;
+  movementLocked=!!state.movementLocked;
   const changed=pet.id!==selectedPet?.id||next.motion!==settings?.motion||state.petActive!==active||next.randomAnimations!==settings?.randomAnimations||next.behaviour!==settings?.behaviour;
   const weightsChanged=Object.entries(next.randomActionWeights??{}).some(([name,weight])=>weight!==settings?.randomActionWeights?.[name]);
   if(down&&(!state.petActive||pet.id!==selectedPet?.id))finishPointer(null,true);
@@ -317,7 +320,7 @@ function render(state){
     }
   }
   if(changed){stopMopSpeech();++actionRequest;actionUntil=0;sprite.action('idle');resetBehaviour();}
-  else if(weightsChanged)plan();
+  else if(weightsChanged||movementChanged)plan();
   if(active&&!welcomed){
     welcomed=true;
     setTimeout(()=>!clinging&&!currentSpeech?.mop&&showSpeech({badge:'✦ 爱丽丝',text:'“邦邦咔邦～！女仆爱丽丝已就位，点击我可以对话，任务完成也会第一时间提醒老师哦！”',duration:5200}),450);
@@ -470,4 +473,4 @@ canvas.addEventListener('pointercancel',event=>finishPointer(event,true));
 canvas.addEventListener('lostpointercapture',event=>finishPointer(event,true));
 window.addEventListener('blur',()=>finishPointer(null,true));
 window.addEventListener('pagehide',stopEdgeDialogue);
-canvas.addEventListener('contextmenu',event=>{event.preventDefault();finishPointer(null,true);api.menu();});
+canvas.addEventListener('contextmenu',event=>{event.preventDefault();finishPointer(null,true);api.menu(event.shiftKey);});

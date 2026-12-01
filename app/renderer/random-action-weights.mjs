@@ -1,3 +1,6 @@
+export const WALK_ANIMATION = {durations:[165,165,165,165,165,165,165,260],cycles:2};
+export const WALK_DURATION = WALK_ANIMATION.durations.reduce((sum,ms)=>sum+ms,0)*WALK_ANIMATION.cycles;
+
 // Register playback actions here once for the scheduler, settings and defaults.
 export const ACTIONS = Object.freeze({
   waving: {label:'wave', builtin:true},

@@ -55,7 +55,7 @@ async function main() {
     env: {...process.env, PEDEX_DATA_DIR: path.join(root, 'user'), PEDEX_CODEX_HOME: path.join(root, 'codex')},
     stdio: ['ignore', 'ignore', 'pipe'],
   });
-  let log = '', launchError, page;
+  let log = '', launchError, page, wheel, chat;
   child.on('error', error => { launchError = error; });
   child.stderr.on('data', bytes => { log = (log + bytes).slice(-32000); });
   function stillRunning() {
@@ -67,17 +67,19 @@ async function main() {
       stillRunning();
       return /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(log)?.[1];
     });
-    const target = await until('pet renderer', async () => {
+    const targetFor = (label, predicate) => until(label, async () => {
       stillRunning();
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, {signal: AbortSignal.timeout(3000)});
-      return (await response.json()).find(item => item.type === 'page' && item.url.endsWith('/pet.html'));
+      return (await response.json()).find(item => item.type === 'page' && predicate(item.url));
     });
+    const target = await targetFor('pet renderer', url => url.endsWith('/pet.html'));
     page = await connect(target.webSocketDebuggerUrl);
     const state = await until('Arisu is active', async () => {
       const value = await page.evaluate('window.pedex?.getState()');
       return value?.petActive && value;
     });
     assert.equal(state.platform, 'darwin');
+    assert.equal(state.version, require('../../package.json').version);
     assert.equal(state.settings.petId, '8a87ef6b-0a63-428c-af2a-a30448d753af');
     assert.equal(state.pets.length, 1);
     assert.deepEqual([...state.pets[0].edgeSides].sort(), ['bottom', 'left', 'right', 'top']);
@@ -106,11 +108,30 @@ async function main() {
       return JSON.stringify(window.__arisuTrialAction).includes('petting3') &&
         !bubble.hidden && Boolean(document.getElementById('speech-text').textContent);
     })()`, 5000));
-    console.log('macOS package: Arisu started, all four edges and seven action atlases registered, canvas and petting bubble verified.');
+    if (state.version === '2.2.0') {
+      await page.evaluate('window.pedex.menu(false)');
+      const wheelTarget = await targetFor('wheel renderer', url => url.endsWith('/wheel.html'));
+      wheel = await connect(wheelTarget.webSocketDebuggerUrl);
+      await until('five wheel entries', () => wheel.evaluate("!document.querySelector('#home')?.hidden && document.querySelectorAll('.sector').length===5"), 8000);
+      await wheel.evaluate("document.querySelector('.sector.chat').click()");
+      const chatTarget = await targetFor('MomoTalk renderer', url => url === 'http://127.0.0.1:59569/');
+      chat = await connect(chatTarget.webSocketDebuggerUrl);
+      await until('MomoTalk composer', () => chat.evaluate("!document.querySelector('#message')?.disabled && !!document.querySelector('#task-memory')"), 8000);
+      await chat.evaluate(`(() => {
+        const field=document.querySelector('#message');
+        field.value='Mac smoke test';
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+        document.querySelector('#composer').requestSubmit();
+      })()`);
+      await until('local demo reply', () => chat.evaluate("!!document.querySelector('.incoming [title=\"重新生成回复\"]')"), 8000);
+    }
+    console.log('macOS package: Arisu, action atlases, petting bubble, wheel and MomoTalk passed.');
   } catch (error) {
     console.error(log);
     throw error;
   } finally {
+    chat?.close();
+    wheel?.close();
     page?.close();
     if (child.pid && child.exitCode === null && child.signalCode === null) {
       const closed = once(child, 'exit');

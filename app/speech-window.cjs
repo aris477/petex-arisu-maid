@@ -2,6 +2,7 @@ const {BrowserWindow}=require('electron');
 const path=require('node:path');
 const WIDTH=320,HEIGHT=148;
 const limit=(v,a,b)=>Math.max(a,Math.min(b,v));
+const overlaps=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
 
 // The pet keeps its exact 384x512 window. Decorations get their own transparent,
 // non-activating, click-through window in the screen's work area.
@@ -31,8 +32,8 @@ function bubbleBounds(pet,side,area,frame=0,progress=frame/31,extent=null){
 }
 
 class SpeechWindow {
-  constructor({owner,windowOptions,secure,isActive,getArea,getConfig}){
-    Object.assign(this,{owner,isActive,getArea,getConfig});
+  constructor({owner,windowOptions,secure,isActive,getArea,getConfig,getWheelBounds}){
+    Object.assign(this,{owner,isActive,getArea,getConfig,getWheelBounds});
     this.payload=null;this.timer=null;this.destroyed=false;this.ready=false;this.lastLayout='';this.hiddenAt=0;
     this.win=new BrowserWindow({width:WIDTH,height:HEIGHT,useContentSize:true,frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,resizable:false,maximizable:false,minimizable:false,fullscreenable:false,skipTaskbar:true,show:false,focusable:false,title:'Petex speech',webPreferences:windowOptions()});
     secure(this.win);this.win.setIgnoreMouseEvents(true,{forward:true});
@@ -44,35 +45,48 @@ class SpeechWindow {
   rendererReady(){
     if(this.destroyed)return;
     this.ready=true;this.lastLayout='';
-    if(this.payload&&this.expires>performance.now())this.deliver();
+    this.update();
   }
   show(payload){
     if(this.destroyed)return;
     this.payload=payload;this.expires=performance.now()+payload.duration;
     clearTimeout(this.timer);this.timer=setTimeout(()=>this.clear(),payload.duration+260);
-    if(this.ready)this.deliver();
-  }
-  deliver(){
-    if(!this.update())return;
-    const duration=Math.max(1,this.expires-performance.now());
-    this.win.webContents.send('pet:bubble-show',{...this.payload,duration});
-    this.win.showInactive();
+    this.update();
   }
   update(){
     if(this.destroyed||!this.payload)return false;
     if(!this.isActive()||!this.owner.cling){this.clear();return false;}
+    if(!this.ready)return false;
     const layout=bubbleBounds(this.owner.win.getBounds(),this.owner.cling.side,this.getArea(),this.owner.cling.frame,this.owner.cling.bubbleFollow,this.owner.cling.extent);
-    const config=this.getConfig(),signature=JSON.stringify({...layout,alwaysOnTop:config.alwaysOnTop});
+    const wheel=this.getWheelBounds?.();
+    // Hold the occlusion until the wheel closes so a moving edge cannot toggle visibility every frame.
+    if(wheel&&((this.coveredByWheel===wheel)||overlaps(layout.bounds,wheel))){
+      this.coveredByWheel=wheel;
+      if(this.win.isVisible())this.win.hide();
+      return false;
+    }
+    this.coveredByWheel=null;
+    const duration=this.expires-performance.now();
+    if(duration<=0&&!this.win.isVisible())return false;
+    const {alwaysOnTop}=this.getConfig(),signature=JSON.stringify(layout);
+    if(alwaysOnTop!==this.alwaysOnTop){
+      this.win.setAlwaysOnTop(alwaysOnTop,'floating');
+      this.alwaysOnTop=alwaysOnTop;
+    }
     if(signature!==this.lastLayout){
       this.lastLayout=signature;this.win.setBounds(layout.bounds);
-      this.win.setAlwaysOnTop(config.alwaysOnTop,'floating');
-      if(this.ready)this.win.webContents.send('pet:bubble-layout',layout);
+      this.win.webContents.send('pet:bubble-layout',layout);
     }
+    if(this.deliveredPayload!==this.payload&&duration>0){
+      this.deliveredPayload=this.payload;
+      this.win.webContents.send('pet:bubble-show',{...this.payload,duration});
+    }
+    if(!this.win.isVisible()&&duration>0)this.win.showInactive();
     return true;
   }
   clear(){
     if(this.payload)this.hiddenAt=performance.now();
-    clearTimeout(this.timer);this.timer=null;this.payload=null;
+    clearTimeout(this.timer);this.timer=null;this.payload=null;this.deliveredPayload=null;this.coveredByWheel=null;
     if(!this.destroyed)this.win.hide();
   }
   destroy(){
