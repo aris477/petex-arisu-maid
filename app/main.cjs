@@ -215,7 +215,7 @@ async function petMenu(p=desktop.primary,classic=false) {
     try{
       await wheel.show({actions,labels,commands:new Map([...actions,...controls].map(item=>[item.id,item]))});
       return;
-    }catch{wheel.close();}
+    }catch(error){console.warn('Unable to open the action wheel:',error);wheel.close();}
   }
   if(p.win.isDestroyed())return;
   wheel.close();

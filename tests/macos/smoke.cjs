@@ -78,7 +78,7 @@ async function main() {
       const value = await page.evaluate('window.pedex?.getState()');
       return value?.petActive && value;
     });
-    assert.equal(state.platform, 'darwin');
+    assert.equal(state.platform, process.platform);
     assert.equal(state.version, require('../../package.json').version);
     assert.equal(state.settings.petId, '8a87ef6b-0a63-428c-af2a-a30448d753af');
     assert.equal(state.pets.length, 1);
@@ -109,7 +109,7 @@ async function main() {
         !bubble.hidden && Boolean(document.getElementById('speech-text').textContent);
     })()`, 5000));
     if (state.version === '2.2.0') {
-      await page.evaluate('window.pedex.menu(false)');
+      await page.evaluate('void window.pedex.menu(false)');
       const wheelTarget = await targetFor('wheel renderer', url => url.endsWith('/wheel.html'));
       wheel = await connect(wheelTarget.webSocketDebuggerUrl);
       await until('five wheel entries', () => wheel.evaluate("!document.querySelector('#home')?.hidden && document.querySelectorAll('.sector').length===5"), 8000);
