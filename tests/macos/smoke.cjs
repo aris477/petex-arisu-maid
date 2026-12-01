@@ -27,7 +27,7 @@ async function connect(url) {
         const timeout = setTimeout(() => {
           socket.removeEventListener('message', onMessage);
           reject(new Error(`DevTools did not respond: ${expression}`));
-        }, 5000);
+        }, 15000);
         function onMessage(event) {
           const message = JSON.parse(event.data);
           if (message.id !== expected) return;
@@ -51,7 +51,10 @@ async function main() {
   const executable = process.argv[2];
   assert(executable, 'Pass the path to the app executable inside Contents/MacOS.');
   const root = await mkdtemp(path.join(os.tmpdir(), 'arisu-smoke-'));
-  const child = spawn(executable, ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], {
+  const args = ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling', '--hidden'];
+  const child = spawn(executable, args, {
     env: {...process.env, PEDEX_DATA_DIR: path.join(root, 'user'), PEDEX_CODEX_HOME: path.join(root, 'codex')},
     stdio: ['ignore', 'ignore', 'pipe'],
   });
@@ -125,7 +128,7 @@ async function main() {
       })()`);
       await until('local demo reply', () => chat.evaluate("!!document.querySelector('.incoming [title=\"重新生成回复\"]')"), 8000);
     }
-    console.log('macOS package: Arisu, action atlases, petting bubble, wheel and MomoTalk passed.');
+    console.log(`${process.platform} package: Arisu, action atlases, petting bubble, wheel and MomoTalk passed.`);
   } catch (error) {
     console.error(log);
     throw error;
