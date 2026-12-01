@@ -32,6 +32,7 @@ async function main() {
       dir: root, out: path.join(root, 'dist'), platform: 'darwin', arch: 'arm64',
       name, executableName: name, appBundleId: 'com.aris477.petex.arisumaid.trial',
       appVersion: version, electronVersion, icon, overwrite: true,
+      electronZipDir: process.env.ARISU_ELECTRON_ZIP_DIR || undefined,
       // Keep sharp's native files and libraries in the regular filesystem.
       asar: false,
       extraResource: [path.join(root, 'pets/arisu-maid-hd-2x')],
