@@ -8,6 +8,7 @@
 右键打开五项轮盘。桃信小窗会跟着爱丽丝移动，支持图片输入以及消息撤回、修改、复制和重新生成。
 
 - [下载 Windows x64 便携版或 macOS Apple Silicon 预览版](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.0)
+- [下载「向左走」光环补丁](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.0/Petex-Arisu-Maid-v2.2.0-walk-left-halo-patch.zip)（2026-12-05，适用于已安装的 v2.2.0）
 - [安装、升级与模型配置](docs/v2.2.0.md) · [完整更新日志](CHANGELOG.md)
 
 下方动图展示早期版本的基本玩法。
