@@ -3,6 +3,7 @@ import {ACTIONS, DEFAULT_ACTION_WEIGHTS, MAX_ACTION_WEIGHT, normalizeActionWeigh
 import {initClubroom} from './settings-clubroom.js';
 const $=id=>document.getElementById(id);
 const api=window.pedex;
+const focusOptions=[...document.querySelectorAll('input[name="focus-mode"]')];
 const {languages,translate}=globalThis.PetexI18n;
 const t=(key,values)=>translate(state?.locale||'en-GB',key,values);
 function localize() {
@@ -94,6 +95,7 @@ function render(next) {
   $('login-description').hidden=state.loginAvailable;
   $('login-description').textContent=t('installedOnly');
   $('behaviour').value=settings.behaviour;$('behaviour').disabled=!settings.motion;
+  for(const input of focusOptions)input.checked=input.value===state.focusMode;
   $('language').value=settings.language;
   $('hideFullscreen').disabled=!state.fullscreenAvailable;
   $('fullscreen-description').hidden=state.fullscreenAvailable;$('fullscreen-description').textContent=t('fullscreenUnavailable');
@@ -142,6 +144,9 @@ async function importPets(kind){if(busy)return;busy=true;try{importMessage(await
 async function exportPets(kind){if(busy)return;busy=true;try{if(await run(()=>api.exportPets(kind)))toast(t('exported'));}finally{busy=false;}}
 $('export-pet').onclick=()=>exportPets('pet');$('backup').onclick=()=>exportPets('library');
 $('behaviour').onchange=()=>update({behaviour:$('behaviour').value});$('language').onchange=()=>update({language:$('language').value});
+for(const input of focusOptions)input.onchange=async()=>{
+  if(input.checked&&!await run(()=>api.setFocusMode(input.value))&&state)render(state);
+};
 $('delete-pet').onclick=()=>run(()=>api.removePet(state.settings.petId));
 $('import-builtins').onclick=async()=>{if(busy)return;busy=true;$('import-builtins').disabled=true;try{importMessage(await run(()=>api.importBuiltins()));}finally{busy=false;$('import-builtins').disabled=false;}};
 $('import-file').onclick=()=>importPets('file');

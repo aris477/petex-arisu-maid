@@ -82,6 +82,7 @@ async function main() {
       return value?.petActive && value;
     });
     assert.equal(state.platform, process.platform);
+    assert.equal(state.focusMode, 'off');
     assert.equal(state.version, require('../../package.json').version);
     assert.equal(state.settings.petId, '8a87ef6b-0a63-428c-af2a-a30448d753af');
     assert.equal(state.pets.length, 1);

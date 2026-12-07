@@ -38,6 +38,20 @@ main{margin:0 8px 8px;border:2px solid #98c9f2;border-radius:8px;background:#fcf
 .setting-description,.muted{font-size:12px;color:var(--muted)}
 .setting-description{display:block;margin-top:2px}
 .setting select{max-width:55%}
+.focus-setting{grid-column:1/-1;flex-wrap:wrap}
+.focus-controls{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;margin-inline-start:auto}
+.focus-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:0;max-width:100%;border:1px solid #a9c9eb;border-radius:5px;background:#fff}
+.focus-options label{display:grid;position:relative;text-align:center;cursor:pointer}
+.focus-options label+label{border-inline-start:1px solid #a9c9eb}
+.focus-options input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.focus-options span{padding:4px 10px;overflow-wrap:anywhere}
+.focus-options label:hover span{background:#e9f6ff}
+.focus-options input:checked+span{background:var(--blue);color:#fff}
+.focus-options input:focus-visible+span{outline:2px solid #173e74;outline-offset:-2px}
+.focus-help{anchor-name:--focus-help;flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid #a9c9eb;border-radius:50%;color:#235b99}
+#focus-help-tip{position-anchor:--focus-help;position-area:bottom span-left;position-try-fallbacks:flip-block;inset:auto;margin:7px 0;width:min(306px,calc(100vw - 48px));border:1px solid #a9c9eb;border-radius:6px;padding:10px 12px;background:#fff;color:#17335e;box-shadow:0 4px 12px #21456f22;overflow-wrap:anywhere}
+#focus-help-tip p+p{margin-top:7px}
+#focus-help-tip strong{display:block}
 .stay-input{display:flex;align-items:center;gap:5px;flex:none}
 .stay-input input,.action-weight-fields input,.extra-panel input[type=number]{width:65px}
 .size-setting{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;background:#e9f6ff}

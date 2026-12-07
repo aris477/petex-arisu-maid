@@ -12,6 +12,7 @@ const subscribe = (channel, callback) => {
 contextBridge.exposeInMainWorld('pedex', {
   getState: () => invoke('state:get'),
   updateSettings: patch => invoke('settings:update', patch),
+  setFocusMode: mode => invoke('settings:focus-mode', mode),
   importPet: kind => invoke('pets:import-dialog', kind),
   importDropped: files => invoke('pets:import-dropped', Array.from(files).map(file => webUtils.getPathForFile(file)).filter(Boolean)),
   importBuiltins: () => invoke('pets:import-builtins'),

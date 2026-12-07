@@ -43,6 +43,21 @@
       <label class="setting toggle-setting"><span data-i18n="randomActionBubbles"></span><input id="randomActionBubbles" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
       <label class="setting select-setting"><span data-i18n="behaviour"></span><select id="behaviour"><option value="quiet" data-i18n="quiet"></option><option value="calm" data-i18n="calm"></option><option value="playful" data-i18n="playful"></option></select></label>
       <label class="setting select-setting"><span data-i18n="roomClickAction"></span><select id="click-action"></select></label>
+      <div class="setting focus-setting">
+        <span id="focus-mode-label" data-i18n="focusMode"></span>
+        <div class="focus-controls">
+          <div class="focus-options" role="radiogroup" aria-labelledby="focus-mode-label">
+            <label data-i18n-title="focusOffHint"><input type="radio" name="focus-mode" value="off" checked><span data-i18n="focusOff"></span></label>
+            <label data-i18n-title="focusLightHint"><input type="radio" name="focus-mode" value="light"><span data-i18n="focusLight"></span></label>
+            <label data-i18n-title="focusDeepHint"><input type="radio" name="focus-mode" value="deep"><span data-i18n="focusDeep"></span></label>
+          </div>
+          <button class="focus-help" type="button" popovertarget="focus-help-tip" data-i18n-aria="focusHelp" data-i18n-title="focusHelp">?</button>
+          <div id="focus-help-tip" popover>
+            <p><strong data-i18n="focusLight"></strong><span data-i18n="focusLightHint"></span></p>
+            <p><strong data-i18n="focusDeep"></strong><span data-i18n="focusDeepHint"></span></p>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="animation-controls"><label for="animation" data-i18n="roomPreview"></label><select id="animation"></select><button id="play" type="button"><canvas width="16" height="16" data-icon="pad" aria-hidden="true"></canvas><span data-i18n="play"></span></button></div>
       <details class="action-weights">

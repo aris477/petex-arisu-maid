@@ -76,7 +76,7 @@ const petId='8a87ef6b-0a63-428c-af2a-a30448d753af';
 copy('pets/arisu-maid-hd-2x',source,'data/pets/'+petId);
 for(const file of ['LICENSE','NOTICE','PRIVACY.md','CHANGELOG.md'])copy(file,source);
 for(const file of ['Start-Petex-Aris.cmd','Start-Petex-Aris.vbs'])copy('companion/'+file,source,file);
-copy('docs/v2.2.0.md',source,'README.md');
+copy('docs/v2.2.1.md',source,'README.md');
 write('data/settings.json',JSON.stringify({petId,size:240,language:'zh-Hans',launchAtLogin:false,shortcut:false,hideBuiltinMiso:true},null,2)+'\n');
 const expressions=Object.keys(JSON.parse(fs.readFileSync(path.join(chat,'expressions.json'))));
 for(const file of ['index.html','model-server.cjs','model-client.js','model-session.cjs','model-vault.cjs','expressions.cjs',

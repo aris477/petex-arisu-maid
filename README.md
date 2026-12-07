@@ -3,7 +3,14 @@
 > **Upstream Attribution / 上游项目致谢**
 > 本项目基于 [**iebb/petex**](https://github.com/iebb/petex)（v1.1.21，Apache-2.0 协议）深度定制开发。感谢原作者 [@iebb](https://github.com/iebb) 提供轻量化、优雅的跨平台 Electron 桌宠框架。
 
-## v2.2.0：轮盘！桃信？小优化！
+## v2.2.1：专注模式
+
+在「设置 → 动作与气泡」选择轻度或深度专注。点「深度」右侧的问号可查看区别。
+
+- [下载 v2.2.1 Windows x64 便携版](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.1)
+- [使用与升级说明](docs/v2.2.1.md) · [完整更新日志](CHANGELOG.md)
+
+### v2.2.0：轮盘！桃信？小优化！
 
 右键打开五项轮盘。桃信小窗会跟着爱丽丝移动，支持图片输入以及消息撤回、修改、复制和重新生成。
 
@@ -39,7 +46,7 @@
 ### 2. Codex 任务状态实时监听与自动弹窗 (`app/main.cjs`)
 - **会话流增量监听**：主进程后台以 `1.2s` 间隔增量读取 `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` 最新字节（按完整换行符对齐防半行截断）：
   - **收到新任务 (`task_started`)**：自动切换忙碌动作并弹出「收到委托」气泡；
-  - **任务完成 (`task_complete`)**：自动触发欢呼跳跃动作，弹出蔚蓝档案星光天蓝/宝蓝高亮的「任务完成 💙 · 耗时 Xs」气泡，并自动提取本轮回复首行摘要；
+  - **任务完成 (`task_complete`)**：显示任务完成气泡并附上回复摘要。关闭专注时也会播放欢呼跳跃；
   - **任务中止 (`turn_aborted`)**：自动弹出任务中止待命提示。
 - **外部脚本即时通知 (`data/notify.json`)**：任意外部脚本或构建工具只需向 `data/notify.json` 写入 JSON，即可随时触发桌宠弹窗与动作。
 
@@ -164,13 +171,14 @@ petex-arisu-maid/
 
 ### 方式一：Windows 便携版
 
-从 [v2.1.0 发布页](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.1.0) 下载 ZIP，完整解压后双击 `Start-Petex-Aris.cmd`。已有便携版的用户请看 [设置迁移说明](docs/v2.1.0.md#从旧版迁移设置)。
+从 [v2.2.1 发布页](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.1) 下载 Windows ZIP，完整解压后双击 `Start-Petex-Aris.cmd`。已有便携版的用户请看 [升级说明](docs/v2.2.1.md#从旧版升级)。
 
 ### 方式二：从源码直接运行
 见 [源码运行说明](docs/v2.1.0.md#从源码运行)，包含完整角色图集的配置方法。
 
 ### 方式三：外部脚本触发自定义「任务完成」弹窗
-向数据目录下的 `data/notify.json` 写入 JSON 即可立即驱动爱丽丝欢呼跳跃并弹出提示气泡：
+向数据目录下的 `data/notify.json` 写入 JSON 即可触发任务完成气泡。专注模式下会省略跳跃：
+
 ```json
 {
   "kind": "done",

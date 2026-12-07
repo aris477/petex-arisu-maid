@@ -46,6 +46,32 @@ const MOP_SPEED={left:137.6,right:148};
 
 // One native window per pet, one cursor poll and one movement clock for the group.
 class DesktopPets {
+  focusMode='off';
+  get focusing(){return this.focusMode!=='off';}
+
+  setFocusMode(mode) {
+    if(!['off','light','deep'].includes(mode))return false;
+    if(this.focusMode===mode)return true;
+    const wasFocusing=this.focusing;
+    this.focusMode=mode;
+    if(wasFocusing===this.focusing){this.onChange();return true;}
+    const now=performance.now();
+    if(this.focusing&&this.social?.automatic)this.cancelSocial();
+    for(const p of this.instances.values()){
+      if(this.focusing){
+        if(p.walking?.automatic){
+          this.remember(p);this.onSave();
+          p.walking=null;p.activity=null;p.busyUntil=0;
+        }
+        if(p.mopRequest?.automatic)p.mopRequest=null;
+        if(p.clingPeek)this.edgePeek(p,false);
+        if(p.bubble?.payload&&p.bubble.payload.kind!=='done')p.bubble.clear();
+      }else if(p.cling&&p.cling.retractedAt!==null)p.cling.retractedAt=now;
+    }
+    this.onMotion();this.schedule();this.onChange();
+    return true;
+  }
+
   constructor(options) {
     Object.assign(this,options);this.instances=new Map();this.timer=null;this.interval=0;this.social=null;this.nextSocial=0;this.lastAmbient=0;this.routineResting=false;this.toy=null;this.disposed=false;
     this.create('primary');
@@ -162,7 +188,7 @@ class DesktopPets {
       p.win.setMaximumSize(dimensions.width,dimensions.height);
       p.win.setBounds({...position,...dimensions});
       if(p.walking?.mopping)this.cancelMop(p);
-      else if(p.walking){const walk=p.walking;p.walking={origin:{...position,...dimensions},target:clamp({...walk.target,...dimensions},area),started:now,duration:Math.max(1,walk.duration-(now-walk.started))};}
+      else if(p.walking){const walk=p.walking;p.walking={...walk,origin:{...position,...dimensions},target:clamp({...walk.target,...dimensions},area),started:now,duration:Math.max(1,walk.duration-(now-walk.started))};}
       this.remember(p,false);
     }
     this.refresh();this.onSave();
@@ -249,7 +275,7 @@ class DesktopPets {
       //   edgeAutoPeek  — the cursor approaching her edge;
       //   edgePeekEvery — she peeks out on her own every few seconds;
       //   a click       — delivers manual wake dialogue without detaching.
-      if(p.cling&&!p.drag){
+      if(p.cling&&!p.drag&&!this.focusing){
         const area=this.area(p),settings=this.getState().settings;
         let show=false;
         if(settings.edgeAutoPeek!==false){
@@ -272,7 +298,7 @@ class DesktopPets {
       p.lastCursor=cursor;p.win.webContents.send('pet:cursor',{x:cursor.x-b.x,y:cursor.y-b.y,dragging:movement?.dragging||false,direction:movement?.direction||null,dragGaze:movement?.gaze||null,walking:!!p.walking,socialGaze,socialUntil:this.social?now+250:0});
     }
     if(this.social){
-      while(this.social.steps.length&&now-this.social.started>=this.social.steps[0].at){const step=this.social.steps.shift(),p=this.instances.get(step.id);if(p&&this.active(p)&&!p.drag&&!this.movementLocked?.(p)){if(step.target)this.move(p,step.target,step.duration,step.name);else this.action(p,step.name,true);}}
+      while(this.social.steps.length&&now-this.social.started>=this.social.steps[0].at){const step=this.social.steps.shift(),p=this.instances.get(step.id);if(p&&this.active(p)&&!p.drag&&!this.movementLocked?.(p)){if(step.target)this.move(p,step.target,step.duration,step.name,this.social.automatic);else this.action(p,step.name,true,undefined,this.social.automatic);}}
       if(now>=this.social.until)this.cancelSocial();
     }
     if(this.toy)this.tickToy(now,cursor);
@@ -296,7 +322,7 @@ class DesktopPets {
   }
   allowsAutomaticMop(p,direction){
     const config=this.config(p);
-    return !this.movementLocked?.(p)&&config.randomAnimations&&config.behaviour!=='quiet'&&config.randomActionWeights?.['mop-'+direction]>0;
+    return !this.focusing&&!this.movementLocked?.(p)&&config.randomAnimations&&config.behaviour!=='quiet'&&config.randomActionWeights?.['mop-'+direction]>0;
   }
   startMop(p,token){
     const request=p?.mopRequest;
@@ -311,7 +337,7 @@ class DesktopPets {
     const duration=Math.min(MOP_MS,sign*(end.x-origin.x)*1000/speed);
     if(end.y!==origin.y||duration<240)return 0;
     const started=performance.now();
-    p.walking={origin,target:end,started,duration,mopping:true};
+    p.walking={origin,target:end,started,duration,mopping:true,automatic};
     p.busyUntil=started+duration;p.activity='mop-'+direction;this.schedule();
     return duration;
   }
@@ -321,27 +347,27 @@ class DesktopPets {
     p.walking=null;p.busyUntil=0;
     p.win.webContents.send('pet:action',{name:'idle',silent:true});
   }
-  move(p,target,duration,name) {
+  move(p,target,duration,name,automatic=false) {
     if(!this.active(p)||p.drag||!this.config(p).motion)return;
     if(p.walking?.mopping)return;
     const origin=p.win.getBounds(),end=freeTarget(origin,target,this.obstacles(p),this.area(p));
     if(end.x===origin.x&&end.y===origin.y)return;
-    p.walking={origin,target:end,started:performance.now(),duration};p.busyUntil=performance.now()+duration;
-    if(name)this.action(p,name,true,duration);this.schedule();
+    p.walking={origin,target:end,started:performance.now(),duration,automatic};p.busyUntil=performance.now()+duration;
+    if(name)this.action(p,name,true,duration,automatic);this.schedule();
   }
   wander(p,name,duration) {
-    if(this.movementLocked?.(p))return;
+    if(this.focusing||this.movementLocked?.(p))return;
     const config=this.config(p);
     const direction=walkDirection(name);
     if(!this.active(p)||!config.motion||!config.randomAnimations||p.drag||p.cling||!direction||!Number.isFinite(duration)||duration<250||duration>3600)throw Object.assign(new Error(),{key:'walkError'});
     if(this.social?.ids.includes(p.id))return;
-    this.walk(p,direction,duration);
+    this.walk(p,direction,duration,true);
   }
-  walk(p,direction,duration) {
+  walk(p,direction,duration,automatic=false) {
     const {x,y}=p.win.getBounds(),distance=Math.max(24,Math.min(96,this.displaySize(p)*.65));
-    this.move(p,{x:x+direction*distance,y},duration);
+    this.move(p,{x:x+direction*distance,y},duration,undefined,automatic);
   }
-  action(p,name,coordinated=false,duration) {
+  action(p,name,coordinated=false,duration,automatic=false) {
     // While clinging she is tucked into the edge and the renderer refuses to draw
     // actions, so performing one would only yank her off the edge for nothing.
     if(!p||!this.active(p)||!this.config(p).motion||p.drag||p.cling)return;
@@ -351,12 +377,13 @@ class DesktopPets {
       const direction=walkDirection(name);
       if(direction){duration??=WALK_DURATION;this.walk(p,direction,duration);}
     }
-    p.busyUntil=performance.now()+(duration||3600);p.activity=name;p.win.webContents.send('pet:action',duration?{name,duration}:name);this.schedule();
+    p.busyUntil=performance.now()+(duration||3600);p.activity=name;p.win.webContents.send('pet:action',duration||automatic?{name,duration,automatic}:name);this.schedule();
   }
   speech(p,payload) {
     const target=p||this.primary;
     if(!target||!this.active(target))return;
-    if(payload?.action&&!target.drag&&!target.cling&&this.config(target).motion){
+    if(this.focusing&&payload?.kind!=='done')return;
+    if(!this.focusing&&payload?.action&&!target.drag&&!target.cling&&this.config(target).motion){
       target.mopRequest=null;
       this.cancelSocial();target.walking=null;
       target.busyUntil=performance.now()+(payload.actionDuration||3600);
@@ -375,6 +402,7 @@ class DesktopPets {
   }
   showBubble(p,payload){
     if(!p?.cling||!this.active(p)||!payload||typeof payload.text!=='string')return false;
+    if(this.focusing&&payload.kind!=='done')return false;
     const clean={text:payload.text.slice(0,4000),duration:Math.max(500,Math.min(30000,Number(payload.duration)||3200))};
     for(const key of ['badge','meta','kind'])if(typeof payload[key]==='string')clean[key]=payload[key].slice(0,100);
     if(!p.bubble||p.bubble.destroyed)p.bubble=new SpeechWindow({owner:p,windowOptions:this.windowOptions,secure:this.secure,isActive:()=>this.active(p),getArea:()=>this.area(p),getConfig:()=>this.config(p),getWheelBounds:()=>this.wheelBounds});
@@ -604,13 +632,13 @@ class DesktopPets {
   cancelSocial() {if(this.social){for(const id of this.social.ids){const p=this.instances.get(id);if(p){if(p.walking)this.remember(p);p.walking=null;p.activity=null;p.win.webContents.send('pet:social-end');}}this.social=null;}this.nextSocial=performance.now()+25000+Math.random()*35000;}
   socialPlan(kind,force=false) {
     const {settings}=this.getState(),now=performance.now();
-    if(!settings.features.interactions||!settings.features.multiPet||!settings.motion||this.routineResting||this.social)return false;
+    if((this.focusing&&!force)||!settings.features.interactions||!settings.features.multiPet||!settings.motion||this.routineResting||this.social)return false;
     const candidates=[...this.instances.values()].filter(p=>this.active(p)&&!p.drag&&!p.walking&&!this.movementLocked?.(p)&&this.config(p).behaviour!=='quiet'&&(force||p.busyUntil<=now));
     let pair=null,best=Infinity;
     for(let i=0;i<candidates.length;i++)for(let j=i+1;j<candidates.length;j++){const a=candidates[i],b=candidates[j];if(screen.getDisplayMatching(a.win.getBounds()).id!==screen.getDisplayMatching(b.win.getBounds()).id)continue;const ac=centre(a.win.getBounds()),bc=centre(b.win.getBounds()),distance=Math.hypot(ac.x-bc.x,ac.y-bc.y);if(distance<best&&distance<800){pair=[a,b];best=distance;}}
     if(!pair)return false;
     const plan=planInteraction(...pair.map(p=>({id:p.id,bounds:p.win.getBounds(),area:this.area(p)})),kind||['greet','follow','chase','jump'][Math.floor(Math.random()*4)]);
-    this.social={...plan,started:now,until:now+plan.duration};
+    this.social={...plan,started:now,until:now+plan.duration,automatic:!force};
     for(const p of pair){p.activity=plan.kind;p.busyUntil=this.social.until;p.win.webContents.send('pet:social-start',plan.duration);}
     this.onChange();return true;
   }
@@ -636,7 +664,7 @@ class DesktopPets {
     if(toy.drag){toy.vx=Math.max(-1,Math.min(1,(cursor.x-16-toy.x)/Math.max(dt,1)));toy.vy=Math.max(-1,Math.min(1,(cursor.y-16-toy.y)/Math.max(dt,1)));toy.x=cursor.x-16;toy.y=cursor.y-16;}
     else{toy.vy+=.0012*dt;toy.x+=toy.vx*dt;toy.y+=toy.vy*dt;if(toy.x<=area.x||toy.x+32>=area.x+area.width){toy.vx*=-.7;toy.x=Math.max(area.x,Math.min(toy.x,area.x+area.width-32));}if(toy.y+32>=area.y+area.height){toy.y=area.y+area.height-32;toy.vy=Math.abs(toy.vy)<.07?0:-toy.vy*.6;toy.vx*=.95;}toy.y=Math.max(area.y,toy.y);}
     toy.win.setPosition(Math.round(toy.x),Math.round(toy.y));
-    if(!toy.drag&&now>=toy.nextChase){toy.nextChase=now+2000;for(const p of this.instances.values()){const config=this.config(p);if(!this.active(p)||p.drag||p.walking||this.movementLocked?.(p)||config.behaviour==='quiet'||this.routineResting)continue;const b=p.win.getBounds(),target=clamp({...b,x:toy.x-b.width/2+16,y:toy.y-b.height+20},this.area(p));if(Math.hypot(b.x-target.x,b.y-target.y)<50)this.action(p,'jumping');else this.move(p,target,1600,target.x>=b.x?'running-right':'running-left');}}
+    if(!this.focusing&&!toy.drag&&now>=toy.nextChase){toy.nextChase=now+2000;for(const p of this.instances.values()){const config=this.config(p);if(!this.active(p)||p.drag||p.walking||this.movementLocked?.(p)||config.behaviour==='quiet'||this.routineResting)continue;const b=p.win.getBounds(),target=clamp({...b,x:toy.x-b.width/2+16,y:toy.y-b.height+20},this.area(p));if(Math.hypot(b.x-target.x,b.y-target.y)<50){this.cancelSocial();this.action(p,'jumping',true,undefined,true);}else this.move(p,target,1600,target.x>=b.x?'running-right':'running-left',true);}}
   }
   closeToy(){if(this.toy){const win=this.toy.win;this.toy=null;if(!win.isDestroyed())win.destroy();}this.schedule();}
   dispose(){

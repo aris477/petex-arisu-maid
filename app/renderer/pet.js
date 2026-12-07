@@ -1,6 +1,6 @@
 import {PetSprite, ANIMATIONS, RandomAnimations, edgeHitBand} from './sprite.js';
 import {EdgeDialogue} from './edge-speech.js';
-import {ACTIONS} from './random-action-weights.mjs';
+import {ACTIONS,DEFAULT_ACTION_WEIGHTS} from './random-action-weights.mjs';
 const api=window.pedex,canvas=document.getElementById('pet'),sprite=new PetSprite(canvas);
 const bubbleEl=document.getElementById('speech-bubble'),tagEl=document.getElementById('speech-tag'),badgeEl=document.getElementById('speech-badge-text'),metaEl=document.getElementById('speech-meta'),textEl=document.getElementById('speech-text');
 const randomAnimations=new RandomAnimations();
@@ -16,6 +16,11 @@ const CLING_GRAB_BAND=32;
 let bubbleTimer=null,bubbleHideTimer=null,lastLine='',welcomed=false;
 let bubblePageTimers=[],speechSequence=0,taskSpeechUntil=0,edgePending=[],edgeRetryTimer=null,recentEdgeToss=null;
 let currentSpeech=null,speechVisibleUntil=0;
+let focusMode='off',automaticAction=null;
+const focusing=()=>focusMode!=='off';
+const movesPet=name=>Boolean(ACTIONS[name]?.travel||ACTIONS[name]?.mop);
+const movementWeights=Object.fromEntries(Object.keys(ACTIONS).filter(movesPet).map(name=>[name,0]));
+const blocksAutomatic=name=>focusMode==='deep'||(focusMode==='light'&&movesPet(name));
 const CLEANING_CUES=[
   {at:2400,lines:['嘿咻、嘿咻——','老师别动哦，我擦到这边了','唔……卡住了，再等一下下']},
   {at:5700,lines:['亮晶晶的......看得见爱丽丝吗','擦完啦......可以摸摸爱丽丝的头吗？','这样……老师就能一直看清爱丽丝了(´,,•ω•,,)']},
@@ -138,7 +143,7 @@ function pickLine(kind='waving'){
 }
 
 function showSpeech(opts={}){
-  if(!bubbleEl)return false;
+  if(!bubbleEl||(focusing()&&opts.kind!=='done'))return false;
   const now=performance.now();
   const keepOpen=((opts.cleaning&&currentSpeech?.cleaning)||(opts.mop&&currentSpeech?.mop))
     &&!bubbleEl.hidden&&!bubbleEl.classList.contains('is-leaving');
@@ -217,7 +222,9 @@ function plan() {
   if(now<socialUntil){behaviourTimer=setTimeout(plan,Math.max(1,socialUntil-now));return;}
   if(now<actionUntil){behaviourTimer=setTimeout(plan,Math.max(1,actionUntil-now));return;}
   if(sprite.state!=='idle'){sprite.action('idle');actionUntil=0;}
-  const weights=movementLocked?{...settings.randomActionWeights,'running-left':0,'running-right':0,'mop-left':0,'mop-right':0}:settings.randomActionWeights;
+  automaticAction=null;
+  if(focusMode==='deep')return;
+  const weights=movementLocked||focusMode==='light'?{...(settings.randomActionWeights??DEFAULT_ACTION_WEIGHTS),...movementWeights}:settings.randomActionWeights;
   const next=randomAnimations.next(selectedPet,now,settings.randomAnimations,false,settings.behaviour,
     sprite.hasSad,sprite.hasLook,sprite.hasWave,weights,{cleaning10:sprite.hasCleaning});
   if(next){
@@ -228,7 +235,7 @@ function plan() {
       return;
     }
     if(next.name==='cleaning10')beginCleaning(true);
-    sprite.action(next.name);sprite.gaze=null;actionUntil=now+next.duration;
+    sprite.action(next.name);automaticAction=next.name;sprite.gaze=null;actionUntil=now+next.duration;
     if(next.name!=='cleaning10'&&settings.randomActionBubbles&&now>=taskSpeechUntil)showSpeech({action:next.name});
     if(definition.travel)api.wander(next.name,next.duration).catch(()=>{});
   }
@@ -262,10 +269,11 @@ function beginMopSpeech(){
 async function action(value,fromPress=false,withBubble=true){
   const name=typeof value==='string'?value:value?.name;
   const silent=typeof value==='object'&&value?.silent;
+  const automatic=value?.automatic===true;
   const petting=name==='petting3';
   const cleaning=name==='cleaning10';
   const mopping=name==='mop-left'||name==='mop-right';
-  const canAct=()=>settings?.motion&&active&&!dragging&&!clinging&&(!down||fromPress);
+  const canAct=()=>settings?.motion&&active&&!dragging&&!clinging&&(!down||fromPress)&&(!automatic||!blocksAutomatic(name));
   if(!canAct()||(!petting&&!cleaning&&!mopping&&!ANIMATIONS[name]))return;
   if((cleaning||mopping)&&sprite.state===name)return;
   const request=++actionRequest;
@@ -286,14 +294,32 @@ async function action(value,fromPress=false,withBubble=true){
   }
   const playback=petting&&!sprite.hasPetting?'waving':name;
   sprite.action(playback,mopDuration);sprite.gaze=null;
+  automaticAction=automatic?name:null;
   actionUntil=performance.now()+(mopDuration||(playback===name&&value?.duration)||sprite.actionDuration(playback));
   const automaticMop=mopping&&value?.automatic===true;
-  if(mopping&&withBubble&&!silent&&(!automaticMop||settings.randomActionBubbles))beginMopSpeech();
+  if(mopping&&withBubble&&!silent&&!focusing()&&(!automaticMop||settings.randomActionBubbles))beginMopSpeech();
   else stopMopSpeech();
   if(withBubble&&!silent&&!petting&&!cleaning&&!mopping){
     showSpeech({badge:'✦ 爱丽丝',text:pickLine(name),duration:3200});
   }
   if(automaticMop)plan();else resetBehaviour();
+}
+function applyFocusMode(mode){
+  focusMode=mode;
+  if(!focusing())return;
+  stopMopSpeech();
+  edgePending=[];clearTimeout(edgeRetryTimer);edgeRetryTimer=null;
+  if(currentSpeech?.kind!=='done'){
+    ++speechSequence;
+    clearTimeout(bubbleTimer);clearTimeout(bubbleHideTimer);
+    bubblePageTimers.forEach(clearTimeout);bubblePageTimers=[];
+    if(bubbleEl)bubbleEl.hidden=true;
+    currentSpeech=null;speechVisibleUntil=0;taskSpeechUntil=0;
+  }
+  if(automaticAction&&blocksAutomatic(automaticAction)){
+    ++actionRequest;actionUntil=0;automaticAction=null;
+    if(!clinging)sprite.action('idle');
+  }
 }
 function render(state){
   document.documentElement.lang=state.locale;canvas.setAttribute('aria-label',globalThis.PetexI18n.translate(state.locale,'petInstructions'));
@@ -305,7 +331,9 @@ function render(state){
   if(down&&(!state.petActive||pet.id!==selectedPet?.id))finishPointer(null,true);
   if(!state.petActive||pet.id!==selectedPet?.id)stopEdgeDialogue();
   settings=next;selectedPet=pet;active=state.petActive;
-  edgeDialogue.setStayInterval(next.edgeStayEvery);
+  const focusChanged=focusMode!==state.focusMode;
+  if(focusChanged)applyFocusMode(state.focusMode);
+  edgeDialogue.setStayInterval(focusing()?0:next.edgeStayEvery);
   // While clinging the canvas must stay at 100% (see setCanvasSize), so a settings
   // broadcast in the middle of a cling must not re-pin it to pixel sizes.
   displaySize=state.displaySize??next.size;
@@ -319,7 +347,8 @@ function render(state){
       loading.then(ready=>{if(ready&&selectedPet.id===pet.id&&behaviourTimer===null)plan();});
     }
   }
-  if(changed){stopMopSpeech();++actionRequest;actionUntil=0;sprite.action('idle');resetBehaviour();}
+  if(changed){stopMopSpeech();++actionRequest;actionUntil=0;automaticAction=null;sprite.action('idle');resetBehaviour();}
+  else if(focusChanged)resetBehaviour();
   else if(weightsChanged||movementChanged)plan();
   if(active&&!welcomed){
     welcomed=true;
