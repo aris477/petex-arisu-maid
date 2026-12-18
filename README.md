@@ -3,6 +3,12 @@
 > **Upstream Attribution / 上游项目致谢**
 > 本项目基于 [**iebb/petex**](https://github.com/iebb/petex)（v1.1.21，Apache-2.0 协议）深度定制开发。感谢原作者 [@iebb](https://github.com/iebb) 提供轻量化、优雅的跨平台 Electron 桌宠框架。
 
+## v2.2.2 · 动作修整与探头时序
+
+- 定时探头完全探出后停留 4.5 秒，字幕显示 4 秒。
+- 修整正视待机、等待、视线跟随、左右走和跳跃的手脚轮廓。修复视线跟随的发束接缝和残影、忙碌的马尾分叉与手下碎发，并修整向右走 8 帧的月牙发束。
+- 提供 Windows x64 便携包。 [使用与升级说明](docs/v2.2.2.md)
+
 ## v2.2.1：专注模式
 
 在「设置 → 动作与气泡」选择轻度或深度专注。点「深度」右侧的问号可查看区别。
@@ -171,7 +177,7 @@ petex-arisu-maid/
 
 ### 方式一：Windows 便携版
 
-从 [v2.2.1 发布页](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.1) 下载 Windows ZIP，完整解压后双击 `Start-Petex-Aris.cmd`。已有便携版的用户请看 [升级说明](docs/v2.2.1.md#从旧版升级)。
+从 [v2.2.2 发布页](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.2) 下载 Windows ZIP，完整解压后双击 `Start-Petex-Aris.cmd`。已有便携版的用户请看 [升级说明](docs/v2.2.2.md#从旧版升级)。
 
 ### 方式二：从源码直接运行
 见 [源码运行说明](docs/v2.1.0.md#从源码运行)，包含完整角色图集的配置方法。

@@ -35,9 +35,8 @@ const normalSize=size=>({width:Math.max(size+PET_WINDOW_PADDING,304),
 const EDGE_GRAB=48;
 // She may also be dragged so her body is already past the edge; that still counts.
 const EDGE_OVERSHOOT=64;
-// How long a self-triggered peek remains requested. The interval starts only
-// after the renderer confirms retraction and the previous speech has disappeared.
-const EDGE_SELF_PEEK_MS=1800;
+// Time at the fully emerged pose, after the renderer acknowledges it.
+const EDGE_SELF_PEEK_HOLD_MS=4500;
 const MOP_MS=4000;
 const FOLLOW_TIMER_MS=4;
 const FOLLOW_STEP_MS=13;
@@ -282,12 +281,12 @@ class DesktopPets {
           show=EdgeGeometry.nearPet(p.cling.side,b,cursor,area);
         }
         const cling=p.cling;
-        if(show)cling.selfPeekUntil=0;
-        else if(cling.selfPeekUntil>now)show=true;
-        else if(settings.edgePeekEvery>0&&cling.retractedAt!==null&&!p.bubble?.payload){
+        show=show||cling.selfPeekUntil===null||cling.selfPeekUntil>now;
+        if(!show&&settings.edgePeekEvery>0&&cling.retractedAt!==null&&!p.bubble?.payload){
           const quietSince=Math.max(cling.retractedAt,p.bubble?.hiddenAt||0);
           if(now-quietSince>=Math.max(2000,settings.edgePeekEvery)){
-            show=true;cling.selfPeekUntil=now+EDGE_SELF_PEEK_MS;
+            this.edgePeek(p,true,true);
+            show=true;
           }
         }
         if(show!==p.clingPeek)this.edgePeek(p,show);
@@ -592,16 +591,16 @@ class DesktopPets {
     this.schedule();
     return true;
   }
-  // Mouse reached a retracted pet: peek out. Leaving retracts again.
-  edgePeek(p,show){
+  edgePeek(p,show,selfTriggered=false){
     if(!p?.cling||p.drag)return;
-    if(!show)p.cling.selfPeekUntil=0;
+    p.cling.selfPeekUntil=selfTriggered?null:0;
     p.clingPeek=!!show;p.cling.retractedAt=null;
-    p.win.webContents.send('pet:cling-peek',{show:!!show,revision:++p.cling.revision});
+    p.win.webContents.send('pet:cling-peek',{show:!!show,selfTriggered,revision:++p.cling.revision});
   }
   edgeSettled(p,payload){
     const cling=p?.cling;
     if(!cling||payload?.token!==cling.token||payload.revision!==cling.revision||payload.side!==cling.side||payload.show!==p.clingPeek)return false;
+    if(payload.show&&cling.selfPeekUntil===null)cling.selfPeekUntil=performance.now()+EDGE_SELF_PEEK_HOLD_MS;
     if(!payload.show&&cling.retractedAt===null)cling.retractedAt=performance.now();
     return true;
   }

@@ -380,9 +380,11 @@ function setCanvasSize(size){
   canvas.style.height=h+'px';
   document.documentElement.style.setProperty('--pet-h',h+'px');
 }
-let edgeToken=0,edgeRevision=0;
+let edgeToken=0,edgeRevision=0,deferPeekLine=false;
 sprite.onEdgeSettled=pose=>{
-  if(clinging===pose.side)api.edgeSettled({...pose,token:edgeToken,revision:edgeRevision}).catch(()=>{});
+  if(clinging!==pose.side)return;
+  api.edgeSettled({...pose,token:edgeToken,revision:edgeRevision}).catch(()=>{});
+  if(pose.show&&deferPeekLine){deferPeekLine=false;edgeDialogue.peek(true,4000);}
 };
 sprite.onEdgeFrame=pose=>{
   if(clinging===pose.side)api.edgeFrame({...pose,token:edgeToken,revision:edgeRevision}).catch(()=>{});
@@ -390,7 +392,9 @@ sprite.onEdgeFrame=pose=>{
 function applyClingPeek(payload){
   const show=typeof payload==='boolean'?payload:!!payload.show;
   edgeRevision=typeof payload==='object'?payload.revision:edgeRevision;
-  show?sprite.emergeEdge():sprite.retractEdge();edgeDialogue.peek(show);
+  deferPeekLine=show&&payload?.selfTriggered;
+  show?sprite.emergeEdge():sprite.retractEdge();
+  if(!deferPeekLine)edgeDialogue.peek(show);
 }
 api.onCling(async({side,token})=>{
   const request=++clingRequest,petId=selectedPet?.id;
@@ -400,7 +404,7 @@ api.onCling(async({side,token})=>{
   try{await sprite.edgeReady;}catch{}
   if(request!==clingRequest||petId!==selectedPet?.id)return;
   pendingCling=null;
-  edgeToken=token;edgeRevision=0;
+  edgeToken=token;edgeRevision=0;deferPeekLine=false;
   if(!sprite.cling(side)){api.clingFailed().catch(()=>{});return;}
   stopMopSpeech();
   clinging=side;

@@ -53,7 +53,7 @@ export class EdgeDialogue {
     if(this.since!==null&&interval>0)this.scheduleStay(Math.max(1,interval-(this.now()-(this.lastStayAt??this.since))));
   }
   recordSpeech(){this.lastSpeech=this.now();}
-  say(category,mandatory=false){
+  say(category,mandatory=false,duration=3200){
     const now=this.now(),pool=EDGE_LINES[category]||[];
     let choices=pool.filter(text=>now-(this.history.get(text)??-Infinity)>=EDGE_SPEECH_TIMING.repeat);
     // Repeated manual clicks must still receive feedback after all five lines are used.
@@ -66,7 +66,7 @@ export class EdgeDialogue {
     if(!choices.length)return false;
     const template=choices[Math.min(choices.length-1,Math.floor(this.random()*choices.length))];
     const mins=Math.max(0,Math.floor((now-(this.since??now))/60_000));
-    if(this.speak({text:template.replaceAll('{mins}',String(mins)),edgeCategory:category,manual:category==='edge_wake',required:mandatory,duration:3200})===false)return false;
+    if(this.speak({text:template.replaceAll('{mins}',String(mins)),edgeCategory:category,manual:category==='edge_wake',required:mandatory,duration})===false)return false;
     this.history.set(template,now);this.recordSpeech();return true;
   }
   enter({toss=false}={}){
@@ -88,12 +88,12 @@ export class EdgeDialogue {
       this.scheduleStay(spoken?this.stayEvery:1000);
     },delay);
   }
-  peek(show){
+  peek(show,duration){
     if(this.since===null)return;
     const started=!!show&&!this.peeked;this.peeked=!!show;
     // Every genuine emergence speaks, including timer-driven peeks and a full line pool.
     // Duplicate true events do not represent another emergence.
-    if(started)return this.say('edge_peek',true);
+    if(started)return this.say('edge_peek',true,duration);
   }
   wake(){if(this.since!==null)return this.say('edge_wake',true);return false;}
   leave(){this.clearTimer(this.timer);this.timer=null;this.since=null;this.lastStayAt=null;this.peeked=false;}
