@@ -4,6 +4,8 @@ export const WALK_DURATION = WALK_ANIMATION.durations.reduce((sum,ms)=>sum+ms,0)
 // Register playback actions here once for the scheduler, settings and defaults.
 export const ACTIONS = Object.freeze({
   waving: {label:'wave', builtin:true},
+  heart: {label:'makeHeart', asset:'heartUrl', ready:'heart'},
+  'play-game': {label:'playGame', asset:'playGameUrl', ready:'play-game'},
   jumping: {label:'jump', builtin:true, weight:22},
   failed: {label:'sad', weight:15},
   waiting: {label:'wait', weight:25},
@@ -18,6 +20,7 @@ export const ACTIONS = Object.freeze({
 });
 
 const weighted = Object.entries(ACTIONS).filter(([,action])=>!action.manual);
+export const CLICK_ACTIONS = Object.freeze(weighted.filter(([,action])=>!action.mop).map(([name])=>name));
 export const DEFAULT_ACTION_WEIGHTS = Object.freeze(Object.fromEntries(weighted.map(([name,action])=>[name,action.weight??20])));
 export function availableAnimations(pet) {
   return weighted.filter(([,action])=>pet?.builtin ? action.builtin : !action.asset||pet?.[action.asset]).map(([name])=>name);

@@ -3,6 +3,16 @@
 > **Upstream Attribution / 上游项目致谢**
 > 本项目基于 [**iebb/petex**](https://github.com/iebb/petex)（v1.1.21，Apache-2.0 协议）深度定制开发。感谢原作者 [@iebb](https://github.com/iebb) 提供轻量化、优雅的跨平台 Electron 桌宠框架。
 
+## v2.3.0 · 比心和玩游戏
+
+右键爱丽丝，打开「动作」即可点播。比心时留意眨眼旁的小星星；玩游戏时，爱丽丝会拿出蓝色掌机。两个动作各有四句随机台词。
+
+- **随机播放**：在「设置 → 动作与气泡 → 随机动作权重」分别调整，默认各为 20。调到 0 就只手动播放，调高则更容易随机选中。
+- **专注模式**：轻度专注允许这两个原地动作，深度专注暂停随机播放。手动点播不受影响。
+- **忙碌动作**：修整 8 帧白袜和脚踝描边，浅色桌面上也能看清轮廓。
+
+[下载 Windows x64 便携版](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.3.0) · [使用与升级说明](docs/v2.3.0.md)
+
 ## v2.2.2 · 动作修整与探头时序
 
 - 定时探头完全探出后停留 4.5 秒，字幕显示 4 秒。
@@ -177,7 +187,7 @@ petex-arisu-maid/
 
 ### 方式一：Windows 便携版
 
-从 [v2.2.2 发布页](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.2) 下载 Windows ZIP，完整解压后双击 `Start-Petex-Aris.cmd`。已有便携版的用户请看 [升级说明](docs/v2.2.2.md#从旧版升级)。
+从 [v2.3.0 发布页](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.3.0) 下载 Windows ZIP，完整解压后双击 `Start-Petex-Aris.cmd`。已有便携版的用户请看 [升级说明](docs/v2.3.0.md#从旧版升级)。
 
 ### 方式二：从源码直接运行
 见 [源码运行说明](docs/v2.1.0.md#从源码运行)，包含完整角色图集的配置方法。

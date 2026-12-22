@@ -4,7 +4,7 @@
   "spriteVersionNumber": 2,
   "spritesheetPath": "spritesheet.webp",
   "id": "8a87ef6b-0a63-428c-af2a-a30448d753af",
-  "fingerprint": "b5478eac8ae3392cea4127a7efb84adfad35e5cf2b9bf97d16473a5d3b6b7c56",
+  "fingerprint": "51b301045676b7b42520d4cb387edd9bc41c457471599ec9d6680aa254cbc6ed",
   "edge": {
     "spritesheetPath": "edge.webp",
     "sides": [
@@ -17,6 +17,8 @@
   "sadV15": true,
   "lookV4": true,
   "reference2Wave": true,
+  "heart": true,
+  "playGame": true,
   "pettingV4": true,
   "cleaning10": true,
   "mopLeft": true,

@@ -6,7 +6,9 @@ const sharp = require('sharp');
 const {SIDES:EDGE_SIDES}=require('./renderer/edge-config.js');
 const {languages} = require('./locales.js');
 const {MAX_PET_SIZE,normalizeExtras} = require('./preferences.cjs');
-const {normalizeActionWeights} = require('./renderer/random-action-weights.mjs');
+const {CLICK_ACTIONS, normalizeActionWeights} = require('./renderer/random-action-weights.mjs');
+const {HEART_ATLAS,HEART_FILENAME} = require('./renderer/heart-action.mjs');
+const {PLAY_GAME_ATLAS,PLAY_GAME_FILENAME} = require('./renderer/play-game-action.mjs');
 
 const MAX_IMAGE = 32 * 1024 * 1024;
 const MAX_MANIFEST = 64 * 1024;
@@ -16,7 +18,7 @@ const BUILTIN = Object.freeze({ id: 'miso', displayName: 'Miso', description: 'B
 function normalizeSettings(input = {}) {
   const behaviour = ['quiet','calm','playful'].includes(input.behaviour) ? input.behaviour : input.randomAnimations === false ? 'quiet' : 'calm';
   return {
-    petId: typeof input.petId === 'string' ? input.petId : DEFAULTS.petId, clickAction: ['waving','jumping','failed','waiting','running','review','cleaning10','running-left','running-right','random'].includes(input.clickAction) ? input.clickAction : (DEFAULTS.clickAction || 'waving'),
+    petId: typeof input.petId === 'string' ? input.petId : DEFAULTS.petId, clickAction: input.clickAction==='random'||CLICK_ACTIONS.includes(input.clickAction) ? input.clickAction : DEFAULTS.clickAction,
     hideBuiltinMiso: input.hideBuiltinMiso === true,
     size: Number.isFinite(input.size) ? Math.max(48, Math.min(MAX_PET_SIZE, Math.round(input.size))) : DEFAULTS.size,
     ...Object.fromEntries(['alwaysOnTop', 'motion', 'randomActionBubbles', 'followCursor', 'launchAtLogin', 'visible', 'hideFullscreen', 'snapEdges', 'edgeCling', 'edgeAutoPeek', 'shortcut'].map(k => [k, typeof input[k] === 'boolean' ? input[k] : DEFAULTS[k]])),
@@ -190,6 +192,23 @@ class Library {
             }
           } catch { /* Omit the optional action if the file is unavailable. */ }
         }
+        const standaloneAtlases={};
+        for(const [flag,url,filename,atlas] of [
+          ['heart','heartUrl',HEART_FILENAME,HEART_ATLAS],
+          ['playGame','playGameUrl',PLAY_GAME_FILENAME,PLAY_GAME_ATLAS],
+        ]){
+          if(data[flag]!==true)continue;
+          try{
+            const file=await fs.realpath(path.join(root,filename));
+            const {width,height,columns,frames}=atlas;
+            const atlasWidth=width*columns,atlasHeight=height*Math.ceil(frames/columns);
+            if(path.dirname(file)===root){
+              const meta=await sharp(file,{limitInputPixels:atlasWidth*atlasHeight}).metadata();
+              if(meta.format==='webp'&&meta.width===atlasWidth&&meta.height===atlasHeight&&meta.hasAlpha&&(meta.pages??1)===1)
+                standaloneAtlases[url]=`pet-asset://library/${entry.name}/${filename}`;
+            }
+          }catch{ /* Omit the optional action if its atlas is unavailable. */ }
+        }
         const mopAtlases={};
         for(const [direction,flag] of [['left','mopLeft'],['right','mopRight']]) {
           if(data[flag]!==true)continue;
@@ -203,7 +222,7 @@ class Library {
             }
           } catch { /* Omit the action if the optional atlas is unavailable. */ }
         }
-        pets.push({...manifest, id: entry.name, assetUrl: `pet-asset://library/${entry.name}/${manifest.spritesheetPath}`, fingerprint: data.fingerprint, ...(edgeUrl ? {edgeUrl, edgeSides} : {}), ...(sadUrl ? {sadUrl} : {}), ...(lookUrl ? {lookUrl} : {}), ...(waveUrl ? {waveUrl} : {}), ...(pettingV4 ? {pettingV4, pettingUrl} : {}), ...(cleaningUrl ? {cleaningUrl} : {}), ...mopAtlases});
+        pets.push({...manifest, id: entry.name, assetUrl: `pet-asset://library/${entry.name}/${manifest.spritesheetPath}`, fingerprint: data.fingerprint, ...(edgeUrl ? {edgeUrl, edgeSides} : {}), ...(sadUrl ? {sadUrl} : {}), ...(lookUrl ? {lookUrl} : {}), ...(waveUrl ? {waveUrl} : {}), ...(pettingV4 ? {pettingV4, pettingUrl} : {}), ...(cleaningUrl ? {cleaningUrl} : {}), ...standaloneAtlases, ...mopAtlases});
       } catch { /* A damaged entry must not prevent the rest of the library from loading. */ }
     }
     return hideBuiltinMiso && pets.length>1 ? pets.slice(1) : pets;

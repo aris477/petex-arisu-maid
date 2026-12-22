@@ -1,6 +1,8 @@
 import {PetSprite, ANIMATIONS, RandomAnimations, edgeHitBand} from './sprite.js';
 import {EdgeDialogue} from './edge-speech.js';
 import {ACTIONS,DEFAULT_ACTION_WEIGHTS} from './random-action-weights.mjs';
+import {HEART_LINES} from './heart-action.mjs';
+import {PLAY_GAME_LINES} from './play-game-action.mjs';
 const api=window.pedex,canvas=document.getElementById('pet'),sprite=new PetSprite(canvas);
 const bubbleEl=document.getElementById('speech-bubble'),tagEl=document.getElementById('speech-tag'),badgeEl=document.getElementById('speech-badge-text'),metaEl=document.getElementById('speech-meta'),textEl=document.getElementById('speech-text');
 const randomAnimations=new RandomAnimations();
@@ -35,6 +37,7 @@ const MOP_LINES=[
 ];
 let mopSpeechTimer=null;
 let cleaningCue=-1,cleaningAutomatic=false,preloadingCleaning=null,actionRequest=0;
+const preloadingStandalone=new Map();
 sprite.onCleaningProgress=elapsed=>{
   const index=CLEANING_CUES.findLastIndex(cue=>elapsed>=cue.at);
   if(index<0||index===cleaningCue)return;
@@ -135,6 +138,8 @@ const ARISU_LINES={
 };
 
 function pickLine(kind='waving'){
+  if(kind==='heart')return HEART_LINES[Math.floor(Math.random()*HEART_LINES.length)];
+  if(kind==='play-game')return PLAY_GAME_LINES[Math.floor(Math.random()*PLAY_GAME_LINES.length)];
   const pool=ARISU_LINES[kind]||ARISU_LINES.waving;
   const candidates=pool.length>1?pool.filter(item=>item!==lastLine):pool;
   const chosen=candidates[Math.floor(Math.random()*candidates.length)];
@@ -226,7 +231,7 @@ function plan() {
   if(focusMode==='deep')return;
   const weights=movementLocked||focusMode==='light'?{...(settings.randomActionWeights??DEFAULT_ACTION_WEIGHTS),...movementWeights}:settings.randomActionWeights;
   const next=randomAnimations.next(selectedPet,now,settings.randomAnimations,false,settings.behaviour,
-    sprite.hasSad,sprite.hasLook,sprite.hasWave,weights,{cleaning10:sprite.hasCleaning});
+    sprite.hasSad,sprite.hasLook,sprite.hasWave,weights,{cleaning10:sprite.hasCleaning,heart:sprite.hasHeart,'play-game':sprite.hasPlayGame});
   if(next){
     const definition=ACTIONS[next.name];
     if(definition.mop){
@@ -273,11 +278,17 @@ async function action(value,fromPress=false,withBubble=true){
   const petting=name==='petting3';
   const cleaning=name==='cleaning10';
   const mopping=name==='mop-left'||name==='mop-right';
+  const standalone=name==='heart'||name==='play-game';
   const canAct=()=>settings?.motion&&active&&!dragging&&!clinging&&(!down||fromPress)&&(!automatic||!blocksAutomatic(name));
-  if(!canAct()||(!petting&&!cleaning&&!mopping&&!ANIMATIONS[name]))return;
+  if(!canAct()||(!petting&&!cleaning&&!mopping&&!standalone&&!ANIMATIONS[name]))return;
   if((cleaning||mopping)&&sprite.state===name)return;
   const request=++actionRequest;
   let mopDuration;
+  if(standalone){
+    const id=selectedPet.id;
+    const ready=await sprite.prepareActionImage(name);
+    if(!ready||request!==actionRequest||id!==selectedPet.id||!canAct())return;
+  }
   if(cleaning){
     const id=selectedPet.id;
     const ready=await sprite.prepareCleaning();
@@ -345,6 +356,15 @@ function render(state){
     if(loading!==preloadingCleaning){
       preloadingCleaning=loading;
       loading.then(ready=>{if(ready&&selectedPet.id===pet.id&&behaviourTimer===null)plan();});
+    }
+  }
+  if(active&&next.motion&&next.randomAnimations){
+    for(const [name,ready] of [['heart',sprite.hasHeart],['play-game',sprite.hasPlayGame]]){
+      if(ready||!pet[ACTIONS[name].asset]||!(next.randomActionWeights?.[name]>0))continue;
+      const loading=sprite.prepareActionImage(name);
+      if(loading===preloadingStandalone.get(name))continue;
+      preloadingStandalone.set(name,loading);
+      loading.then(loaded=>{if(loaded&&selectedPet.id===pet.id&&behaviourTimer===null)plan();});
     }
   }
   if(changed){stopMopSpeech();++actionRequest;actionUntil=0;automaticAction=null;sprite.action('idle');resetBehaviour();}

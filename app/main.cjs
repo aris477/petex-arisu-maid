@@ -12,6 +12,9 @@ const {resolveLocale,translate,localizeError} = require('./locales.js');
 const {PetWheel}=require('./wheel.cjs');
 const {createChatService,createChatWindow}=require('./wheel-chat.cjs');
 const {seedBundledArisu, upgradeBundledMop}=require('./bundled-arisu.cjs');
+const {HEART_DURATION,HEART_FILENAME}=require('./renderer/heart-action.mjs');
+const {PLAY_GAME_DURATION,PLAY_GAME_FILENAME}=require('./renderer/play-game-action.mjs');
+const {availableAnimations,CLICK_ACTIONS}=require('./renderer/random-action-weights.mjs');
 
 const macPreview=process.platform==='darwin'&&app.isPackaged;
 const portable=process.platform==='win32'&&app.isPackaged;
@@ -186,6 +189,8 @@ function menuActions(p){
   return [
     ...(asset?.pettingV4?[row('petting',zh()?'摸头':t('petting'),'hand-heart',()=>desktop.petting(p),motion)]:[]),
     action('wave','waving','hand'),
+    ...(asset?.heartUrl?[row('heart',t('makeHeart'),'heart',()=>desktop.action(p,'heart',false,HEART_DURATION),playable)]:[]),
+    ...(asset?.playGameUrl?[row('play-game',t('playGame'),'gamepad-2',()=>desktop.action(p,'play-game',false,PLAY_GAME_DURATION),playable)]:[]),
     action('look','review','scan-eye'),
     ...(asset?.cleaningUrl?[row('clean',t('cleanScreen'),'spray-can',()=>desktop.action(p,'cleaning10',false,6700),playable)]:[]),
     ...(asset?.mopLeftUrl?[row('mop-left',t('mopLeft'),'brush',()=>desktop.requestMop(p,'left'),playable&&!p.walking?.mopping)]:[]),
@@ -332,12 +337,8 @@ function configureIPC() {
   }));
   handler('pet:home', settingsOnly, () => enqueue(async () => {settings.visible = true; resetPosition(); applySettings(); await library.saveSettings(settings);}));
   handler('pet:play', settingsOnly, name => {
-    if(name==='cleaning10'&&selectedPet().cleaningUrl){
-      desktop.action(desktop.primary,name,false,6700);return;
-    }
-    const valid = selectedPet().builtin ? ['waving','jumping','running-left','running-right'] : ['waving','jumping','failed','waiting','running','review','running-left','running-right'];
-    if (!valid.includes(name)) throw new Error('Unsupported animation.');
-    desktop.action(desktop.primary,name);
+    if(!CLICK_ACTIONS.includes(name)||!availableAnimations(selectedPet()).includes(name))throw new Error('Unsupported animation.');
+    desktop.action(desktop.primary,name,false,name==='cleaning10'?6700:name==='heart'?HEART_DURATION:name==='play-game'?PLAY_GAME_DURATION:undefined);
   });
   handler('pets:export', settingsOnly, exportLibrary);
   handler('pet:wander',petWindows,function(name,duration){desktop.wander(desktop.fromWindow(this),name,duration);});
@@ -428,11 +429,13 @@ if (locked) app.whenReady().then(async () => {
   if (snapshot().loginAvailable) settings.launchAtLogin = app.getLoginItemSettings().openAtLogin;
   protocol.handle('pet-asset', async request => {
     const url = new URL(request.url);
-    const match = /^\/([a-f0-9-]{36})\/((?:spritesheet|edge)\.(?:png|webp)|sad-v15\.webp|look-v4\.webp|waving\.webp|petting-v4\.webp|cleaning10\.webp|mop-(?:left|right)\.webp)$/.exec(url.pathname);
+    const match = /^\/([a-f0-9-]{36})\/((?:spritesheet|edge)\.(?:png|webp)|sad-v15\.webp|look-v4\.webp|waving\.webp|petting-v4\.webp|cleaning10\.webp|heart\.webp|play-game\.webp|mop-(?:left|right)\.webp)$/.exec(url.pathname);
     if (url.hostname !== 'library' || !match || !pets.some(p => p.id === match[1] &&
       (match[2] !== 'sad-v15.webp' || p.sadUrl === url.href) &&
       (match[2] !== 'look-v4.webp' || p.lookUrl === url.href) &&
       (match[2] !== 'waving.webp' || p.waveUrl === url.href) &&
+      (match[2] !== HEART_FILENAME || p.heartUrl === url.href) &&
+      (match[2] !== PLAY_GAME_FILENAME || p.playGameUrl === url.href) &&
       (match[2] !== 'petting-v4.webp' || p.pettingUrl === url.href) &&
       (match[2] !== 'cleaning10.webp' || p.cleaningUrl === url.href) &&
       (match[2] !== 'mop-left.webp' || p.mopLeftUrl === url.href) &&

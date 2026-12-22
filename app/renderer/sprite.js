@@ -1,6 +1,8 @@
 import './edge-config.js';
 import {drawCleaningEffects} from './cleaning-effects.js';
 import {ACTIONS, DEFAULT_ACTION_WEIGHTS, availableAnimations, WALK_ANIMATION} from './random-action-weights.mjs';
+import {HEART_ATLAS, HEART_DURATION} from './heart-action.mjs';
+import {PLAY_GAME_ATLAS, PLAY_GAME_DURATION} from './play-game-action.mjs';
 export {availableAnimations};
 const EdgeGeometry=globalThis.PetexEdge;
 export const edgeHitBand=EdgeGeometry.hitBand;
@@ -53,6 +55,8 @@ const ACTION_ART={
   failed:['sadUrl','_sadImage',SAD],
   review:['lookUrl','_lookImage',LOOK],
   waving:['waveUrl','_waveImage',WAVE],
+  heart:['heartUrl','_heartImage',HEART_ATLAS],
+  'play-game':['playGameUrl','_playGameImage',PLAY_GAME_ATLAS],
 };
 function loadAtlas(url){
   const image=new Image();image.crossOrigin='anonymous';image.src=url;
@@ -87,6 +91,8 @@ async function loadActionStrips(url,meta,startMs,endMs){
 function closeStrips(strips){strips?.forEach(({bitmap})=>bitmap.close());}
 const isMop = name=>name==='mop-left'||name==='mop-right';
 function actionDuration(name, extendedSad=false, extendedLook=false, extendedWave=false) {
+  if(name==='heart')return HEART_DURATION;
+  if(name==='play-game')return PLAY_GAME_DURATION;
   if(name==='cleaning10')return CLEANING_DURATION;
   if(isMop(name))return MOP_DURATION;
   if(extendedWave&&name==='waving')return WAVE_DURATION;
@@ -295,6 +301,7 @@ export class PetSprite {
     if(this.pet?.id===pet?.id)return this._petLoad||Promise.resolve();
     this._playingSad=false;this._sadImage=null;this._playingLook=false;this._lookImage=null;this._playingWave=false;this._waveImage=null;
     this._playingPetting=false;this._pettingImage=null;
+    this._heartImage=null;this._playGameImage=null;
     closeStrips(this._cleaningRows);this._cleaningRows=null;this._cleaningLoad=null;
     this._mopAtlases?.forEach(slot=>closeStrips(slot.rows));
     this._mopAtlases=new Map();
@@ -307,7 +314,7 @@ export class PetSprite {
       if(this._actionImageLoads!==loads)return;
       this.image=image;this.metrics=measureAtlas(image);this.refresh();
       if(this._preview)return;
-      for(const name of Object.keys(ACTION_ART))this.prepareActionImage(name);
+      for(const name of Object.keys(ACTION_ART))if(name!=='heart'&&name!=='play-game')this.prepareActionImage(name);
       // The cling artwork is optional: a pet without it keeps the old behaviour.
       if(pet.edgeUrl){
         try{
@@ -434,6 +441,8 @@ export class PetSprite {
   get hasSad(){return !!this._sadImage;}
   get hasLook(){return !!this._lookImage;}
   get hasWave(){return !!this._waveImage;}
+  get hasHeart(){return !!this._heartImage;}
+  get hasPlayGame(){return !!this._playGameImage;}
   get hasPetting(){return !!this._pettingImage;}
   get hasCleaning(){return !!this._cleaningRows;}
   prepareActionImage(name){
@@ -484,7 +493,7 @@ export class PetSprite {
     this._mopDuration=isMop(state)?duration??MOP_DURATION:0;
     this._playingLook=state==='review'&&this.hasLook;
     this._playingWave=state==='waving'&&this.hasWave;
-    if(this._playingSad||this._playingLook||this._playingWave||this._playingPetting||state==='cleaning10'||isMop(state)){this._mode=state;this._fadeAt=-Infinity;}
+    if(this._playingSad||this._playingLook||this._playingWave||this._playingPetting||state==='heart'||state==='play-game'||state==='cleaning10'||isMop(state)){this._mode=state;this._fadeAt=-Infinity;}
     this.started=performance.now();
     if(returningToIdle)this.breathOrigin=this.started;
     this.refresh();
@@ -518,6 +527,14 @@ export class PetSprite {
     // action frames may draw over it.
     if(this._edge)return;
     let elapsed=this.motion?now-this.started:0;
+    if(this.motion&&this.state==='heart'&&this._heartImage){
+      if(elapsed<HEART_DURATION){this._tickActionAtlas(elapsed,this._heartImage,HEART_ATLAS,'heart');return;}
+      this.state='idle';this.started=now;this.breathOrigin=now;elapsed=0;
+    }
+    if(this.motion&&this.state==='play-game'&&this._playGameImage){
+      if(elapsed<PLAY_GAME_DURATION){this._tickActionAtlas(elapsed,this._playGameImage,PLAY_GAME_ATLAS,'play-game');return;}
+      this.state='idle';this.started=now;this.breathOrigin=now;elapsed=0;
+    }
     const mopRows=this._mopAtlases?.get(this.state)?.rows;
     if(this.motion&&mopRows){
       if(elapsed<this._mopDuration){this._tickActionAtlas(elapsed,mopRows,MOP,this.state);return;}

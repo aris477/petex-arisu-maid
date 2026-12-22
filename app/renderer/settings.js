@@ -1,5 +1,5 @@
 import {drawPetPortrait, PetSprite, availableAnimations} from './sprite.js';
-import {ACTIONS, DEFAULT_ACTION_WEIGHTS, MAX_ACTION_WEIGHT, normalizeActionWeights} from './random-action-weights.mjs';
+import {ACTIONS, CLICK_ACTIONS, DEFAULT_ACTION_WEIGHTS, MAX_ACTION_WEIGHT, normalizeActionWeights} from './random-action-weights.mjs';
 import {initClubroom} from './settings-clubroom.js';
 const $=id=>document.getElementById(id);
 const api=window.pedex;
@@ -48,7 +48,7 @@ async function playAnimation() {
   try{await hero.setPet(pet);}catch{if(token===previewRun)toast(t('imageDecode'),true);return;}
   if(token!==previewRun||previewPet!==pet)return;
   const ready=name==='cleaning10'?await hero.prepareCleaning():ACTIONS[name]?.mop?await hero.prepareMop(name):
-    (await hero.prepareActionImage(name))||name!=='petting3';
+    (await hero.prepareActionImage(name))||(name!=='petting3'&&!ACTIONS[name]?.ready);
   if(token!==previewRun||previewPet!==pet)return;
   if(!ready){toast(t('imageDecode'),true);return;}
   $('room-portrait').hidden=true;$('hero-pet').hidden=false;
@@ -70,7 +70,7 @@ function render(next) {
   if($('animation').dataset.petId!==animationKey){
     $('animation').dataset.petId=animationKey;
     const entries=animations.map(name=>[name,t(ACTIONS[name].label)]);
-    const clickEntries=[...entries.filter(([name])=>!ACTIONS[name].mop),['random',t('roomRandom')]];
+    const clickEntries=[...entries.filter(([name])=>CLICK_ACTIONS.includes(name)),['random',t('roomRandom')]];
     options($('click-action'),clickEntries);
     const previous=$('animation').value;
     options($('animation'),[['idle',t('roomIdle')],...entries,...(pet.pettingUrl?[['petting3',t('petting')]]:[]),['random',t('roomRandom')]]);
