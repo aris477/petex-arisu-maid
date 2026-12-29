@@ -1,8 +1,16 @@
-# Petex privacy policy
+# BluePet privacy policy
+
+BluePet is a local desktop companion based on Petex. The original Petex policy and publisher information are retained below for attribution.
 
 ## Optional MomoTalk model access in the Arisu edition
 
 The built-in demo runs locally. When you enable a compatible model, MomoTalk sends the conversation context and any images you submit to the API endpoint you configure. Requests go directly to that endpoint; its privacy policy applies. MomoTalk does not read your desktop or Codex session history for model requests. Windows encrypts the model connection settings for the current user with DPAPI. The macOS preview keeps model connection settings in memory for the active app session. The local task memory remains on the device until you ask about it in a model conversation.
+
+## Optional local task notifications
+
+Disabled by default. When enabled, BluePet reads local Codex session events for task status and can display a short summary on the desktop. The test button does not enable monitoring.
+
+## Upstream Petex privacy policy
 
 Petex does not collect, transmit, or sell personal data. It has no accounts, analytics, advertising, telemetry, or remote pet service.
 

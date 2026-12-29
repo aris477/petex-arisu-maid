@@ -9,3 +9,11 @@ Thumbs.db
 *.bak*
 qa/
 tests/edge/qa/
+
+native/work/
+release-build/
+__pycache__/
+.env
+.env.*
+*.pem
+*.key

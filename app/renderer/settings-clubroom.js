@@ -45,16 +45,20 @@ export function initClubroom(onNavigate) {
     box(216,19,4,7,'#91c8ff','#cdeeff');box(220,18,4,8,'#faa8c2','#ffe1ef');box(229,20,5,6,'#91cdff','#d5f3ff');box(235,19,5,7,'#74b7f5','#bce8ff');
     box(216,31,8,5,'#a8c6ea','#e1f1ff');box(229,30,10,6,'#f2bdd3','#ffe9f3');
     // The sofa, chair and low TV cabinet echo the in-game club furniture set.
+    // Leave a clear strip of floor under the two clickable characters.
+    room.save();room.translate(-30,-6);
     rect(104,46,46,14,'#bce2f5');rect(113,42,30,13,'#c97683');rect(115,41,26,12,'#f2a7ac');
     rect(110,47,36,11,'#c97683');rect(111,46,34,7,'#ec999f');rect(113,50,30,4,'#ffbcc0');
     rect(115,53,26,2,'#da8a93');rect(123,43,1,6,'#dc8a94');rect(132,43,1,6,'#dc8a94');
     rect(113,57,3,3,'#7a849a');rect(140,57,3,3,'#7a849a');
+    room.restore();
+    room.save();room.translate(3,-6);
     rect(211,46,13,12,'#5e9faa');rect(213,43,9,7,'#7fc8d2');rect(212,48,11,6,'#9edce2');rect(215,54,5,1,'#6cb1bb');
     rect(215,57,2,3,'#7098ad');rect(221,57,2,3,'#7098ad');
-    rect(227,55,20,5,'#83a5c1');rect(229,60,2,4,'#7395b5');rect(244,60,2,4,'#7395b5');
+    rect(227,55,17,5,'#83a5c1');rect(229,60,2,4,'#7395b5');rect(242,60,2,4,'#7395b5');
     box(230,44,15,11,'#506c89','#85b3d1');rect(232,46,10,6,'#a1dbea');rect(233,47,4,1,'#e2fcfa');rect(235,54,5,1,'#b8d1e2');
-    rect(89,58,28,4,'#b5dfff');pixel(room,'pad',89,47);pixel(room,'cart',103,48);
-    rect(161,63,37,2,'#b5dcf8');rect(165,62,30,4,'#b5dcf8');
+    room.restore();
+    rect(89,57,28,3,'#b5dfff');pixel(room,'pad',89,46);pixel(room,'cart',103,47);
     if (decor) {
       clouds.slice(0,4).forEach(([x,y,s])=>cloud(x,y,s,'#d8f4ff'));
       confetti.forEach(([x,y,k])=>{const c=k?'#f4b4d4':'#f3fcff';rect(x+1,y,1,3,c);rect(x,y+1,3,1,c);});

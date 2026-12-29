@@ -1,7 +1,55 @@
-# Petex — 天童爱丽丝（女仆）定制版 (Tendou Arisu Maid Edition) 💙
+# BluePet · 爱丽丝桌宠 v3.0.0
 
-> **Upstream Attribution / 上游项目致谢**
-> 本项目基于 [**iebb/petex**](https://github.com/iebb/petex)（v1.1.21，Apache-2.0 协议）深度定制开发。感谢原作者 [@iebb](https://github.com/iebb) 提供轻量化、优雅的跨平台 Electron 桌宠框架。
+在同一个活动室里切换经典 2D 和立体 2.5D，看女仆爱丽丝值日、玩游戏，或在桌角打个盹。
+
+[下载 Windows x64 便携版](https://github.com/aris477/petex-arisu-maid/releases/download/v3.0.0/BluePet-v3.0.0-windows-x64.zip) · [安装与升级](docs/v3.0.0.md) · [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/aris477/petex-arisu-maid/issues)
+
+| 经典 2D · 桌面、贴边与探头 | 立体 2.5D · 活动与性格 |
+| --- | --- |
+| ![经典版设置](docs/assets/v3-classic.png) | ![立体版设置](docs/assets/v3-stage.png) |
+
+## 第一次使用
+
+1. 完整解压到新目录，双击 **BluePet.exe**。首次打开默认经典 2D。旧用户先从托盘退出旧程序，保留原目录和资料，详见[升级说明](docs/v3.0.0.md)。
+2. 点击活动室里的人物或铭牌切换模式。经典版保留比心和玩游戏；立体版能散步、小跑、打扫、庆祝，还能朝八个方向打瞌睡。
+3. 右键打开轮盘。立体模式可按 Shift + 右键打开详细菜单。用鼠标在刘海上轻扫即可摸头，轻点能叫醒她。
+
+设置保存在程序旁的 `data/`。`*` 表示可选：**\*桃信外接模型**会把对话和发送的图片交给你配置的服务；**\*Codex 任务通知**默认关闭，开启后会读取本机任务状态并可显示摘要。[隐私说明](PRIVACY.md)
+
+## 历代下载
+
+<!-- release-catalog:start -->
+[所有版本](https://github.com/aris477/petex-arisu-maid/releases) · [macOS Apple Silicon 旧版预览](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.0)
+<!-- release-catalog:end -->
+
+## 从源码构建
+
+Windows x64，使用 Node.js 24、Python 3.11+ 与 Pillow、PowerShell 7、.NET Framework 4.x 编译器。准备已解压的 v2.3.0 Windows x64 便携版作为 Electron 运行时，以及合法取得的九份立体图包（见 [SHA-256 清单](native/assets.json)）。图包不存入 Git；不需要原始模型。
+
+```powershell
+npm install --no-save --package-lock=false resedit@3.1.1
+node tests/edge/run.cjs
+python -X utf8 scripts/build-dual.py <旧版目录> <图包目录> <新输出目录>
+```
+
+测试时另选空路径并在构建命令末尾加 `--qa`，再用 `python -X utf8 tests/dual/run.py <测试输出目录>` 检查模式切换、重启与回退。测试包不可分发。
+
+## 致谢与许可
+
+
+
+
+基于 [iebb / Petex](https://github.com/iebb/petex)（Apache-2.0），感谢原作者 iebb。
+
+> 角色、原始 3D 模型及动作来自《蔚蓝档案》（Blue Archive），游戏开发：NEXON Games。感谢 **lihaohong6** 在 [BlueArchiveModels](https://github.com/lihaohong6/BlueArchiveModels) 中整理、修正并分享女仆爱丽丝的 [Arisu (Maid).glb](https://github.com/lihaohong6/BlueArchiveModels/blob/06bb8e91b0b93ce9f8bf26c80ee94046fd1cb734/Arisu%20%28Maid%29.glb)。
+>
+> 本项目在此基础上调整了三渲二画面、握杆手型及动作衔接，并适配桌面交互。本作为非官方同人项目，原作相关权利归各自权利人所有。
+
+
+代码沿用 [Apache License 2.0](LICENSE)，另见 [NOTICE](NOTICE)。该代码许可不涵盖第三方角色与美术素材。
+
+<details>
+<summary>经典版文档与历史说明（v2.x）</summary>
 
 ## v2.3.0 · 比心和玩游戏
 
@@ -212,3 +260,6 @@ petex-arisu-maid/
 - **框架代码协议**：遵循上游项目的 [Apache License 2.0](LICENSE)。
 - **上游项目**：[https://github.com/iebb/petex](https://github.com/iebb/petex) (`Copyright 2026 iebb`)。
 - **角色设定致谢**：天童爱丽丝（女仆 / Tendou Arisu Maid）角色形象源自《蔚蓝档案》(Blue Archive / NEXON Games & Yostar)，本仓库角色素材和文字台词供桌面爱好者学习与非商业交流。
+
+
+</details>

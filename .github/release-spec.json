@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "BluePet · 爱丽丝桌宠",
+    "repository": "aris477/petex-arisu-maid",
+    "description": "经典 2D 与立体 2.5D 双模式桌宠"
+  },
+  "release": {
+    "tag_prefix": "v",
+    "initial_version": "3.0.0",
+    "draft": true,
+    "prerelease": false
+  },
+  "artifact_policy": "release-only",
+  "version_surfaces": [
+    {
+      "path": "README.md",
+      "pattern": "^# BluePet · 爱丽丝桌宠 v(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "app/main.cjs",
+      "pattern": "BluePet · 爱丽丝桌宠 · (?:立体 2.5D|经典 2D) · v(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "app/renderer/settings.html",
+      "pattern": "(?:双模式 v|preview-label\">v)(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "package.json",
+      "pattern": "\"version\": \"(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "package-lock.json",
+      "pattern": "\"name\": \"bluepet-arisu\",\\s*\"version\": \"(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "NOTICE",
+      "pattern": "Arisu dual-mode v(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "docs/使用说明.txt",
+      "pattern": "^BluePet · 爱丽丝桌宠 v(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "docs/v3.0.0.md",
+      "pattern": "^# BluePet v(?P<version>\\d+\\.\\d+\\.\\d+)"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "pattern": "## v(?=\\d+\\.\\d+\\.\\d+ · 经典 2D 与立体 2.5D)(?P<version>\\d+\\.\\d+\\.\\d+)"
+    }
+  ],
+  "readme": {
+    "path": "README.md",
+    "catalog_start": "<!-- release-catalog:start -->",
+    "catalog_end": "<!-- release-catalog:end -->"
+  },
+  "screenshots": [
+    {
+      "path": "docs/assets/v3-classic.png",
+      "description": "经典模式"
+    },
+    {
+      "path": "docs/assets/v3-stage.png",
+      "description": "立体模式"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "release-build/BluePet-v3.0.0-windows-x64.zip",
+      "role": "standard",
+      "description": "Windows x64 双模式便携版，完整解压后启动 BluePet.exe。",
+      "required": true,
+      "download_name": "BluePet-v3.0.0-windows-x64.zip"
+    }
+  ]
+}

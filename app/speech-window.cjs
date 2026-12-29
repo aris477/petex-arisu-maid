@@ -35,7 +35,7 @@ class SpeechWindow {
   constructor({owner,windowOptions,secure,isActive,getArea,getConfig,getWheelBounds}){
     Object.assign(this,{owner,isActive,getArea,getConfig,getWheelBounds});
     this.payload=null;this.timer=null;this.destroyed=false;this.ready=false;this.lastLayout='';this.hiddenAt=0;
-    this.win=new BrowserWindow({width:WIDTH,height:HEIGHT,useContentSize:true,frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,resizable:false,maximizable:false,minimizable:false,fullscreenable:false,skipTaskbar:true,show:false,focusable:false,title:'Petex speech',webPreferences:windowOptions()});
+    this.win=new BrowserWindow({width:WIDTH,height:HEIGHT,useContentSize:true,frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,resizable:false,maximizable:false,minimizable:false,fullscreenable:false,skipTaskbar:true,show:false,focusable:false,title:'BluePet speech',webPreferences:windowOptions()});
     secure(this.win);this.win.setIgnoreMouseEvents(true,{forward:true});
     this.win.on('closed',()=>{this.destroyed=true;clearTimeout(this.timer);});
     this.loading=this.win.loadFile(path.join(__dirname,'renderer','pet.html'),{query:{speech:'1'}}).then(()=>{

@@ -14,3 +14,10 @@ Modified by aris477 based on upstream Petex v1.1.21:
 - Added real-time Codex session JSONL task monitor (task_started / task_complete / turn_aborted)
 - Added effortless head-rub petting interaction, random click action mode, and full 8-action context menu
 - Added CodexPetCompanion.cs Windows daemon for automatic Winsta0\Default desktop lifecycle sync
+
+-------------------------------------------------------------------------------
+BluePet (蔚蓝桌宠) — Arisu dual-mode v3.0.0, modified by aris477
+Based on Petex by iebb (Apache-2.0). Added the 2.5D player and shared controls.
+Character, original 3D model and animations: Blue Archive, NEXON Games.
+Thanks to lihaohong6 for BlueArchiveModels: https://github.com/lihaohong6/BlueArchiveModels
+Unofficial fan project. Original rights belong to their respective holders.

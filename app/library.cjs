@@ -42,7 +42,7 @@ function parseManifest(data) {
   try { manifest = JSON.parse(data.toString('utf8')); } catch { throw new Error('pet.json is not valid JSON.'); }
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error('pet.json must contain a pet object.');
   const spriteVersionNumber = manifest.spriteVersionNumber ?? 1;
-  if (![1, 2].includes(spriteVersionNumber)) throw new Error('This pet uses an unsupported sprite version. Petex supports versions 1 and 2.');
+  if (![1, 2].includes(spriteVersionNumber)) throw new Error('This pet uses an unsupported sprite version. BluePet supports versions 1 and 2.');
   return { displayName: String(manifest.displayName || manifest.name || manifest.id || 'Imported pet').slice(0, 80), description: String(manifest.description || 'Imported from a Codex pet.').slice(0, 300), spriteVersionNumber, spritesheetPath: safeRelative(manifest.spritesheetPath || 'spritesheet.webp') };
 }
 async function validateSprite(bytes, version) {
@@ -236,7 +236,7 @@ class Library {
     const zip = new AdmZip(await readBounded(input, MAX_BACKUP));
     const marker = zip.getEntry('petex-library.json');
     if (!marker) return [await this.import(input)];
-    const invalid = () => Object.assign(new Error('This is not a valid Petex library backup.'), {key:'backupInvalid'});
+    const invalid = () => Object.assign(new Error('This is not a valid BluePet library backup.'), {key:'backupInvalid'});
     if (marker.header.size > MAX_MANIFEST) throw invalid();
     let backup;
     try { backup = JSON.parse(marker.getData().toString('utf8')); } catch { throw invalid(); }
@@ -264,7 +264,7 @@ class Library {
   }
   async exportBytes(id = null) {
     const selected=(await this.list()).filter(p=>!p.builtin && (id===null || p.id===id));
-    if (!selected.length) throw Object.assign(new Error(id ? 'Miso is included with Petex and does not need exporting.' : 'Import a pet before backing up your library.'),{key:id?'builtinExport':'backupEmpty'});
+    if (!selected.length) throw Object.assign(new Error(id ? 'Miso is included with BluePet and does not need exporting.' : 'Import a pet before backing up your library.'),{key:id?'builtinExport':'backupEmpty'});
     const zip=new AdmZip(), folders=[];
     let total=0;
     for (const [index,pet] of selected.entries()) {

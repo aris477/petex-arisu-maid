@@ -1,8 +1,8 @@
 {
-  "name": "petex-arisu-maid",
-  "version": "2.3.0",
+  "name": "bluepet-arisu",
+  "version": "3.0.0",
   "private": true,
-  "description": "Tendou Arisu (Maid) custom edition of Petex with 2x HD sprites, speech bubbles, and real-time Codex task notifications.",
+  "description": "BluePet · 蔚蓝桌宠 — 爱丽丝桌宠，经典 2D 与立体 2.5D 双模式。",
   "main": "app/main.cjs",
   "author": "iebb (upstream) & aris477 (Arisu Maid Edition)",
   "license": "Apache-2.0",
@@ -20,5 +20,6 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/aris477/petex-arisu-maid.git"
-  }
+  },
+  "productName": "BluePet"
 }

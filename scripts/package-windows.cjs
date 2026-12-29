@@ -29,6 +29,10 @@ for(const entry of fs.readdirSync(path.join(source,'app'),{recursive:true,withFi
   const file=path.join(entry.parentPath,entry.name);
   contents.set(path.relative(source,file).replaceAll('\\','/'),fs.readFileSync(file));
 }
+if(process.argv.includes('--qa')){
+  const hook=fs.readFileSync(path.join(source,'tests','dual','verify.cjs'));
+  contents.set('app/main.cjs',Buffer.concat([contents.get('app/main.cjs'),Buffer.from('\n'),hook]));
+}
 for(const file of ['package.json','LICENSE','NOTICE','PRIVACY.md']){
   contents.set(file,fs.readFileSync(path.join(source,file)));
 }
@@ -67,16 +71,38 @@ function copy(file,root=baseline,dest=file){
   fs.cpSync(path.join(root,file),path.join(output,dest),{recursive:true,errorOnExist:true,force:false});
 }
 write('resources/app.asar',Buffer.concat([lead,newHeader,pad,...contents.values()]));
-write('Petex.exe',exe);
+// Keep the baseline icon and Electron archive integrity, but identify BluePet in Explorer.
+const PE=require('resedit');
+const binary=PE.NtExecutable.from(exe);
+const resources=PE.NtExecutableResource.from(binary);
+const infos=PE.Resource.VersionInfo.fromEntries(resources.entries);
+assert.equal(infos.length,1);
+const info=infos[0];
+const {version,productName}=require('../package.json');
+const numeric=version+'.0';
+info.setFileVersion(numeric);
+info.setProductVersion(numeric);
+for(const lang of info.getAllLanguagesForStringValues()){
+  info.setStringValues(lang,{
+    ProductName:productName,InternalName:productName,OriginalFilename:productName+'.exe',
+    FileDescription:productName+' · 爱丽丝桌宠',ProductVersion:version,
+    CompanyName:'aris477 & Petex contributors'
+  });
+}
+info.outputToResourceEntries(resources.entries);
+resources.outputResource(binary);
+const branded=Buffer.from(binary.generate());
+assert(branded.includes(newHash),'Electron ASAR integrity reference not preserved');
+write(productName+'.exe',branded);
 for(const entry of fs.readdirSync(baseline)){
-  if(!['resources','data','Petex.exe','Start-Petex-Aris.cmd','Start-Petex-Aris.vbs','README.md','LICENSE','NOTICE','PRIVACY.md','CHANGELOG.md'].includes(entry))copy(entry);
+  if(entry==='locales'||/\.(dll|pak|dat|bin)$/.test(entry)||['LICENSE.electron.txt','LICENSES.chromium.html','vk_swiftshader_icd.json'].includes(entry))copy(entry);
 }
 copy('resources/app.asar.unpacked');
 const petId='8a87ef6b-0a63-428c-af2a-a30448d753af';
 copy('pets/arisu-maid-hd-2x',source,'data/pets/'+petId);
 for(const file of ['LICENSE','NOTICE','PRIVACY.md','CHANGELOG.md'])copy(file,source);
-for(const file of ['Start-Petex-Aris.cmd','Start-Petex-Aris.vbs'])copy('companion/'+file,source,file);
-copy('docs/v2.3.0.md',source,'README.md');
+for(const file of ['Start-BluePet.cmd','Start-BluePet.vbs'])copy('companion/'+file,source,file);
+write('data/companion-disabled','');
 write('data/settings.json',JSON.stringify({petId,size:240,language:'zh-Hans',launchAtLogin:false,shortcut:false,hideBuiltinMiso:true},null,2)+'\n');
 const expressions=Object.keys(JSON.parse(fs.readFileSync(path.join(chat,'expressions.json'))));
 for(const file of ['index.html','model-server.cjs','model-client.js','model-session.cjs','model-vault.cjs','expressions.cjs',

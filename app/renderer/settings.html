@@ -3,21 +3,41 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' pet-asset:; connect-src 'none'; object-src 'none'; base-uri 'none'">
-<title>Petex</title><link rel="stylesheet" href="settings.css">
+<title>BluePet · 爱丽丝桌宠 · 双模式 v3.0.0</title><link rel="stylesheet" href="settings.css"><link rel="stylesheet" href="dual.css">
 </head>
 <body>
-<div class="titlebar">Petex</div>
+<div class="titlebar"><img class="wordmark" src="../assets/bluepet.svg" alt="BluePet" draggable="false"><span class="pet-title">爱丽丝桌宠</span><span class="preview-label">v3.0.0</span></div>
 <main id="arisu-clubroom">
   <header class="room-hero">
     <canvas class="room-art" width="248" height="68" aria-hidden="true"></canvas>
     <div class="room-copy">
       <img class="room-sign" src="../assets/clubroom/gdd-cat.png" alt="">
       <h1><span data-i18n="roomTitle1"></span><br><span data-i18n="roomTitle2"></span></h1>
-      <span class="room-sub" data-i18n="settingsHeading"></span>
+      <span class="room-sub">点击爱丽丝切换模式</span>
     </div>
-    <div class="room-avatar"><img id="room-portrait" src="../assets/clubroom/cleaning-heart.png" alt=""><canvas id="hero-pet" data-i18n-aria="preview" hidden></canvas></div>
+    <div class="room-choices" role="group" aria-label="点击爱丽丝切换桌宠模式">
+      <button type="button" class="mode-pet" data-mode="classic" aria-pressed="true" aria-label="经典 2D" title="切换到经典 2D">
+        <span class="mode-character"><img id="room-portrait" src="../assets/clubroom/classic.png" alt="" draggable="false"><canvas id="hero-pet" data-i18n-aria="preview" hidden></canvas></span>
+        <span class="mode-label">经典 2D</span>
+      </button>
+      <button type="button" class="mode-pet" data-mode="stage" aria-pressed="false" aria-label="立体 2.5D" title="切换到立体 2.5D">
+        <span class="mode-character"><img src="../assets/clubroom/stage.png" alt="" draggable="false"></span>
+        <span class="mode-label">立体 2.5D</span>
+      </button>
+    </div>
     <canvas class="room-star" width="16" height="16" data-icon="star" aria-hidden="true"></canvas>
   </header>
+  <p id="mode-status" role="status" hidden></p>
+  <div id="stage-pane" hidden>
+    <div id="stage-tabs" class="room-nav" aria-label="立体设置">
+      <button data-stage-tab="daily" aria-current="page">日常陪伴</button>
+      <button data-stage-tab="play">动作与气泡</button>
+      <button data-stage-tab="walk">移动与转向</button>
+      <button data-stage-tab="weights">随机权重</button>
+    </div>
+    <div class="room-settings" id="stage-body"></div>
+    <p class="muted" id="stage-feedback" aria-live="polite"></p>
+  </div>
   <nav class="room-nav" data-i18n-aria="settingsHeading">
     <button type="button" data-room-page="desktop" aria-controls="room-pane-desktop" aria-current="page"><canvas width="16" height="16" data-icon="apron" aria-hidden="true"></canvas><span data-i18n="roomDesktop"></span></button>
     <button type="button" data-room-page="actions" aria-controls="room-pane-actions"><canvas width="16" height="16" data-icon="heart" aria-hidden="true"></canvas><span data-i18n="roomActions"></span></button>
@@ -85,6 +105,7 @@
   </section>
   <section class="room-pane" id="room-pane-system" data-room-pane="system" aria-labelledby="room-system" hidden>
     <div class="section-heading"><h2 class="room-heading" id="room-system" data-i18n="roomSystem"></h2></div>
+    <div id="classic-notifications"></div>
     <div class="preferences-grid room-fields">
       <label class="setting select-setting"><span data-i18n="language"></span><select id="language"></select></label>
       <label class="setting toggle-setting"><span><span data-i18n="login"></span><span id="login-description" class="setting-description" hidden></span></span><input id="launchAtLogin" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
@@ -114,7 +135,7 @@
   </details>
   </section>
   </div>
-  <footer class="room-footer"><img src="../assets/clubroom/halo.png" class="room-halo" alt=""><div class="room-footer-trim" aria-hidden="true"></div><img src="../assets/clubroom/headband.png" class="room-headband" alt=""><div class="footer-links room-footer-links"><button class="text-button" id="home" data-i18n="reset"></button><button class="text-button" id="open-folder" data-i18n="folder" data-i18n-title="folderTitle"></button><button class="text-button" id="backup" data-i18n="backup"></button><a id="github" class="text-button" href="https://github.com/iebb/petex">GitHub</a></div><button id="done" data-i18n="done"></button></footer>
+  <footer class="room-footer"><img src="../assets/clubroom/halo.png" class="room-halo" alt=""><div class="room-footer-trim" aria-hidden="true"></div><img src="../assets/clubroom/headband.png" class="room-headband" alt=""><div class="footer-links room-footer-links"><button class="text-button" id="home" data-i18n="reset"></button><button class="text-button" id="open-folder" data-i18n="folder" data-i18n-title="folderTitle"></button><button class="text-button" id="backup" data-i18n="backup"></button><a id="github" class="text-button" href="https://github.com/aris477/petex-arisu-maid">GitHub</a></div><button id="done" data-i18n="done"></button></footer>
 </main>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="drop-overlay" data-i18n="drop" hidden></div>

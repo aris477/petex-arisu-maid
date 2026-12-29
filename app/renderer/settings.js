@@ -1,5 +1,6 @@
 import {drawPetPortrait, PetSprite, availableAnimations} from './sprite.js';
 import {ACTIONS, CLICK_ACTIONS, DEFAULT_ACTION_WEIGHTS, MAX_ACTION_WEIGHT, normalizeActionWeights} from './random-action-weights.mjs';
+import {initDual} from './dual.js';
 import {initClubroom} from './settings-clubroom.js';
 const $=id=>document.getElementById(id);
 const api=window.pedex;
@@ -193,6 +194,7 @@ window.addEventListener('dragenter',event=>{event.preventDefault();if(event.data
 window.addEventListener('dragover',event=>{event.preventDefault();event.dataTransfer.dropEffect='copy';});
 window.addEventListener('dragleave',event=>{event.preventDefault();if(--depth<=0){depth=0;$('drop-overlay').hidden=true;}});
 window.addEventListener('drop',async event=>{event.preventDefault();depth=0;$('drop-overlay').hidden=true;if(busy)return;busy=true;try{importMessage(await run(()=>api.importDropped(event.dataTransfer.files)));}finally{busy=false;}});
+initDual(api,stopPreview);
 api.onState(render);
 run(async()=>render(await api.getState()));
 

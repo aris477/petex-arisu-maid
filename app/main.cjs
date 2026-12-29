@@ -20,9 +20,9 @@ const macPreview=process.platform==='darwin'&&app.isPackaged;
 const portable=process.platform==='win32'&&app.isPackaged;
 const appRoot=portable?path.dirname(process.execPath):path.resolve(__dirname,'..');
 const defaultProfile=portable?path.join(appRoot,'data'):path.join(app.getPath('appData'),macPreview?'Arisu Maid Trial':'Arisu Maid');
-app.setPath('userData',process.env.PEDEX_DATA_DIR||defaultProfile);
-app.setName('Arisu Maid');
-if(process.platform==='win32')app.setAppUserModelId('Petex.Arisu.WheelTrial');
+app.setPath('userData',defaultProfile);
+app.setName('BluePet');
+if(process.platform==='win32')app.setAppUserModelId('BluePet.Arisu.Dual');
 // Anonymous image loads need a CORS-enabled scheme to preserve canvas alpha reads.
 protocol.registerSchemesAsPrivileged([{scheme: 'pet-asset', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true}}]);
 const locked = app.requestSingleInstanceLock();
@@ -33,6 +33,64 @@ let screenAwake=true, fullscreenHidden=false, fullscreenMonitor, fullscreenTimer
 const fullscreenDisplays=new Set();
 let displayGeometry;
 const geometry=()=>screen.getAllDisplays().map(d=>({id:d.id,bounds:d.bounds,workArea:d.workArea,scaleFactor:d.scaleFactor,rotation:d.rotation})).sort((a,b)=>a.id-b.id);
+const {DualMode}=require('./dual-mode.cjs');
+let linkedStage=false,waitingNotice=null;
+function linkChat(){
+  const live=dual.stage&&dual.visible;
+  if(live!==linkedStage){
+    linkedStage=live;
+    if(live)dual.send(chat.isOpen()?'chat-on':'chat-off');
+    chat.followNow(true);
+  }
+}
+const dual=new DualMode(appRoot,app.getPath('userData'),{
+  classic(visible){
+    wheel.close();
+    if(!visible)areaWindow?.close();
+    desktop?.refresh();
+    broadcast();
+  },
+  move(){if(linkedStage&&chat.isOpen())chat.followNow();},
+  update(data){
+    if(!data.busy){
+      linkChat();
+      if(waitingNotice){
+        const {payload,expires}=waitingNotice;
+        waitingNotice=null;
+        if(Date.now()<expires)taskNotice(desktop.primary,payload);
+      }
+    }
+    this.panel(data);
+    updateTray();
+  },
+  panel(data){
+    if(settingsWindow&&!settingsWindow.isDestroyed())settingsWindow.webContents.send('dual:state',data);
+  },
+  settings:showSettings,quit:()=>app.quit(),wheel:()=>stageWheel().catch(()=>showSettings())
+});
+function switchMode(mode){
+  wheel.close();
+  return dual.select(mode);
+}
+async function stageWheel(){
+  if(!dual.stage||dual.busy||!dual.visible)return;
+  const actions=[
+    ['tap','开心回应','heart','canTap'],['salute','致意','hand','canSalute'],
+    ['look','张望','scan-eye','canLook'],['doze','犯困','hourglass','canDoze'],
+    ['rest','坐下休息','hand-heart','canRest'],['clean','巡逻打扫','brush','duty'],
+    ['showtime','小表演','sparkles','duty'],['cheer','庆祝','move-up','duty'],
+    ['akimbo','叉腰','gamepad-2','canAkimbo'],['left','向左跑','arrow-left','canJog'],
+    ['right','向右跑','arrow-right','canJog'],['turn','来回掉头','arrow-right'],
+  ].filter(row=>!row[3]||dual.profile[row[3]]).map(([id,label,icon])=>({id,label,icon,run:()=>dual.command(id)}));
+  const controls=[{id:'settings',run:showSettings},{id:'chat',run:()=>showChat()},
+    {id:'quit',run:()=>app.quit()},{id:'hide',run:()=>dual.command('visible',false)}];
+  await wheel.show({actions,labels:{character:'女仆爱丽丝 · 2.5D'},commands:new Map([...actions,...controls].map(cmd=>[cmd.id,cmd]))});
+}
+function modeTray(){
+  return {label:'桌宠模式',enabled:!dual.busy,submenu:[{label:'经典 2D',type:'radio',checked:!dual.stage,click:()=>switchMode('classic')},
+    {label:'立体 2.5D',type:'radio',checked:dual.stage,click:()=>switchMode('stage')}]};
+}
+
 function displaysChanged(){
   if(quitting)return;
   const next=geometry();if(JSON.stringify(next)===JSON.stringify(displayGeometry))return;
@@ -44,8 +102,9 @@ function displaysChanged(){
 const SHORTCUT='CommandOrControl+Shift+P';
 const arisuIcon=path.join(__dirname,'assets','arisu-app.png');
 const wheel=new PetWheel(secure,bounds=>desktop?.setWheelBounds(bounds));
-const chatService=createChatService({utilityProcess,root:appRoot,profile:app.getPath('userData')});
+const chatService=createChatService({utilityProcess,root:appRoot,port:59589,profile:app.getPath('userData')});
 const chat=createChatWindow({BrowserWindow,Menu,service:chatService,secure,icon:arisuIcon,pasteLabel:()=>t('paste'),onActivityChange:()=>{
+  if(dual.stage)dual.send(chat.isOpen()?'chat-on':'chat-off');
   desktop?.schedule();broadcast();
 }});
 const wheelArt=name=>path.join(__dirname,'assets','wheel',name+'.png');
@@ -102,18 +161,19 @@ function applySettings(reflow=false) {
   desktop.apply(reflow);configureShortcut();configureFullscreen();updateApplicationMenu();broadcast();
 }
 function toggleVisible() {
+  if(dual.stage)return dual.command('visible',!dual.visible);
   return enqueue(async()=>{settings.visible=!settings.visible;applySettings();await library.saveSettings(settings);});
 }
 function selectPet(id) {
   return enqueue(async()=>{if(!pets.some(p=>p.id===id))return;settings.petId=id;settings.visible=true;applySettings();await library.saveSettings(settings);});
 }
 function updateApplicationMenu() {
-  Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'Petex',submenu:[{label:t('settings'),accelerator:'CommandOrControl+,',click:showSettings},{label:t('quit'),accelerator:'CommandOrControl+Q',click:()=>app.quit()}]},{label:t('edit'),submenu:[{role:'undo',label:t('undo')},{role:'redo',label:t('redo')},{type:'separator'},{role:'cut',label:t('cut')},{role:'copy',label:t('copy')},{role:'paste',label:t('paste')},{role:'selectAll',label:t('selectAll')}]}]));
+  Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'BluePet',submenu:[{label:t('settings'),accelerator:'CommandOrControl+,',click:showSettings},{label:t('quit'),accelerator:'CommandOrControl+Q',click:()=>app.quit()}]},{label:t('edit'),submenu:[{role:'undo',label:t('undo')},{role:'redo',label:t('redo')},{type:'separator'},{role:'cut',label:t('cut')},{role:'copy',label:t('copy')},{role:'paste',label:t('paste')},{role:'selectAll',label:t('selectAll')}]}]));
 }
 function showSettings() {
   if(quitting)return;
   if (settingsWindow && !settingsWindow.isDestroyed()) { settingsWindow.show(); settingsWindow.focus(); return; }
-  settingsWindow = new BrowserWindow({width: 700, height: 740, minWidth: 420, minHeight: 540, title: 'Petex', backgroundColor: '#edf7ff', titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? {trafficLightPosition: {x: 20, y: 21}} : {icon: arisuIcon, titleBarOverlay: {color: '#e5f4ff', symbolColor: '#173e74', height: 42}}), autoHideMenuBar: true, show: false, webPreferences: windowOptions()});
+  settingsWindow = new BrowserWindow({width: 700, height: 740, minWidth: 420, minHeight: 540, title: 'BluePet · 爱丽丝桌宠', backgroundColor: '#edf7ff', titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? {trafficLightPosition: {x: 20, y: 21}} : {icon: arisuIcon, titleBarOverlay: {color: '#e5f4ff', symbolColor: '#173e74', height: 42}}), autoHideMenuBar: true, show: false, webPreferences: windowOptions()});
   secure(settingsWindow);
   settingsWindow.loadFile(rendererPath('settings.html'));
   settingsWindow.once('ready-to-show', () => {settingsWindow.show(); settingsWindow.focus();});
@@ -126,6 +186,11 @@ async function showChat(p=desktop?.primary){
   if(quitting)return;
   const fallbackArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const getPlacement=()=>{
+    if(dual.stage){
+      if(!dual.visible||!dual.body)return {anchor:null,area:fallbackArea};
+      const anchor=screen.screenToDipRect(null,dual.body);
+      return {anchor,area:screen.getDisplayMatching(anchor).workArea};
+    }
     if(!p||p.win.isDestroyed()||!p.win.isVisible())return {anchor:null,area:fallbackArea};
     const b=p.win.getBounds();
     const body=p.cling?null:desktop.bodyBox(p);
@@ -144,14 +209,23 @@ function trayImage(name){
 }
 function updateTray() {
   if(!tray||!settings)return;
-  tray.setToolTip(zh()?'爱丽丝桌宠 · 游戏开发部':'Arisu · Game Development Dept.');
+  if(dual.stage){
+    tray.setToolTip('BluePet · 爱丽丝桌宠 · 立体 2.5D · v3.0.0');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      modeTray(),{label:'设置',click:showSettings},{label:'打开桃信',click:()=>showChat()},
+      {label:dual.visible?'隐藏爱丽丝':'显示爱丽丝',click:toggleVisible},
+      {label:'回到屏幕中间',enabled:dual.visible,click:()=>dual.command('center')},
+      {type:'separator'},{label:t('quit'),click:()=>app.quit()}
+    ]));return;
+  }
+  tray.setToolTip(zh()?'BluePet · 爱丽丝桌宠 · 经典 2D · v3.0.0':'BluePet · Arisu · Classic 2D · v3.0.0');
   const primaryHidden=settings.features.multiPet&&!settings.primaryVisible;
   tray.setContextMenu(Menu.buildFromTemplate([
     {label:zh()?'游戏开发部 · '+selectedPet().displayName:'Game Development Dept. · '+selectedPet().displayName,icon:trayImage('club'),enabled:false},
     {type:'separator'},
     {label:chatLabel(),icon:trayImage('message-circle-more'),click:()=>showChat()},
     {label:zh()?'在浏览器中打开桃信':'Open MomoTalk in Browser',click:showChatInBrowser},
-    {label:t('selectPet'),submenu:pets.map(p=>({label:p.displayName,type:'radio',checked:p.id===settings.petId,click:()=>selectPet(p.id)}))},
+    modeTray(),{label:t('selectPet'),submenu:pets.map(p=>({label:p.displayName,type:'radio',checked:p.id===settings.petId,click:()=>selectPet(p.id)}))},
     ...(settings.features.multiPet?[{label:t('companions'),submenu:settings.companions.filter(c=>pets.some(p=>p.id===c.petId)).map(c=>({label:pets.find(p=>p.id===c.petId).displayName,type:'checkbox',checked:c.visible,click:()=>enqueue(async()=>{c.visible=!c.visible;applySettings();await library.saveSettings(settings);})}))}]:[]),
     ...(settings.features.toys?[{label:t('throwBall'),enabled:settings.motion&&settings.visible,click:()=>desktop.throwBall()}]:[]),
     ...(selectedPet().mopLeftUrl?[{label:t('mopLeft'),enabled:settings.motion&&settings.visible,click:()=>desktop.requestMop(desktop.primary,'left')}]:[]),
@@ -168,7 +242,31 @@ function updateTray() {
     {label:t('quit'),icon:trayImage('power'),accelerator:'CommandOrControl+Q',click:()=>app.quit()},
   ]));
 }
-function triggerTaskDoneNotice(p=desktop?.primary, metaText='', summaryText='') {
+// All task sources pick one recipient at dispatch time. Never replay a hidden
+// or focused notification when a user switches modes.
+function taskNotice(p,payload,test=false){
+  if(!screenAwake||quitting)return false;
+  if(dual.busy){
+    if(!test&&payload.kind==='done')waitingNotice={payload,expires:Date.now()+10000};
+    return false;
+  }
+  const kind=payload.kind;
+  if(!test&&(!dual.notifications||dual.notifications===1&&kind!=='done'))return false;
+  if(!dual.stage){
+    if(!p||!desktop.active(p)||desktop.focusing)return false;
+    desktop.speech(p,payload);
+    return true;
+  }
+  if(!dual.visible||dual.profile.focus||!dual.profile.marks)return false;
+  const title=kind==='info'?'收到委托！':kind==='warn'?'任务已中止。':'任务完成！';
+  const detail=payload.summary||payload.text||'';
+  const words=Array.from(String(detail).replace(/\s+/gu,' ').trim());
+  if(words.length>30)words.splice(29,words.length-29,'…');
+  const rows=[title+(kind==='done'&&payload.meta?' '+Array.from(String(payload.meta)).slice(0,12).join(''):'')];
+  while(words.length)rows.push(words.splice(0,15).join(''));
+  return dual.send('notice '+Buffer.from(rows.join('\n'),'utf8').toString('base64'));
+}
+function triggerTaskDoneNotice(p=desktop?.primary, metaText='', summaryText='', test=false) {
   if(!desktop||!p)return;
   const doneLines=[
     '“邦邦咔邦～！老师的委托任务已经顺利完成啦！请老师验收成果～”',
@@ -179,7 +277,7 @@ function triggerTaskDoneNotice(p=desktop?.primary, metaText='', summaryText='') 
   const baseLine=doneLines[Math.floor(Math.random()*doneLines.length)];
   const text=summaryText?`${baseLine}
 （${summaryText}）`:baseLine;
-  desktop.speech(p,{kind:'done',badge:'✦ 任务完成',meta:metaText,text,action:'jumping',duration:8000});
+  return taskNotice(p,{kind:'done',badge:'✦ 任务完成',meta:metaText,text,summary:summaryText,action:'jumping',duration:8000},test);
 }
 function menuActions(p){
   const asset=desktop.pet(p), motion=desktop.config(p).motion;
@@ -203,7 +301,7 @@ function menuActions(p){
     action('jump','jumping','move-up'),
     ...(settings.features.toys?[row('ball',t('throwBall'),'volleyball',()=>desktop.throwBall(),settings.motion)]:[]),
     row('random',zh()?'随机台词':'Random line','dice-5',()=>{const pool=['waving','jumping','review','waiting','running'];desktop.action(p,pool[Math.floor(Math.random()*pool.length)]);},playable),
-    row('notice',zh()?'测试通知':'Test notice','bell-ring',()=>triggerTaskDoneNotice(p,'耗时 12s','已更新天童爱丽丝女仆发箍与多行气泡高度防截断…')),
+    row('notice',zh()?'测试通知':'Test notice','bell-ring',()=>triggerTaskDoneNotice(p,'耗时 12s','老师，测试通知已送达！',true)),
   ];
 }
 async function petMenu(p=desktop.primary,classic=false) {
@@ -240,8 +338,8 @@ async function exportLibrary(kind) {
   if(!['pet','library'].includes(kind))throw new Error(t('exportKind'));
   const pet=selectedPet(),id=kind==='pet'?pet.id:null;
   if(id&&pet.builtin)throw new Error(t('builtinExport'));
-  const name=id?pet.displayName:'Petex-library';
-  const fileName=name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/,'').slice(0,70)||'Petex-pet';
+  const name=id?pet.displayName:'BluePet-library';
+  const fileName=name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/,'').slice(0,70)||'BluePet-pet';
   const result=await dialog.showSaveDialog(settingsWindow||petWindow,{title:t(id?'exportTitle':'backupTitle',{name:pet.displayName}),defaultPath:fileName+'.zip',filters:[{name:t('zipFiles'),extensions:['zip']}]});
   if(result.canceled||!result.filePath)return false;
   const actualParent=await fs.realpath(path.dirname(result.filePath));
@@ -261,6 +359,13 @@ function configureIPC() {
   const petWindows=()=>desktop.windows;
   const both=()=>[...desktop.windows,settingsWindow,areaWindow].filter(Boolean);
   const settingsOnly = () => [settingsWindow].filter(Boolean);
+  handler('dual:get',settingsOnly,()=>dual.state());
+  handler('dual:select',settingsOnly,mode=>switchMode(mode));
+  handler('dual:command',settingsOnly,async(action,value)=>{
+    if(action==='testNotice')return triggerTaskDoneNotice(desktop.primary,'耗时 12s','老师，测试通知已送达！',true);
+    if(action==='momotalk'){await showChat();return chat.isOpen();}
+    return dual.command(action,value);
+  });
   handler('state:get',both,function(){return snapshot(this);});
   handler('settings:focus-mode',settingsOnly,mode=>desktop.setFocusMode(mode));
   handler('pet:cling-failed',petWindows,function(){desktop.detachCling(desktop.fromWindow(this));return true;});
@@ -345,7 +450,7 @@ function configureIPC() {
   handler('pet:mop-ready',petWindows,function(token){return desktop.startMop(desktop.fromWindow(this),token);});
   handler('pet:mop-auto',petWindows,function(direction){return desktop.requestMop(desktop.fromWindow(this),direction,true);});
   handler('settings:close',settingsOnly,()=>settingsWindow.close());
-  handler('repository:open',settingsOnly,()=>shell.openExternal('https://github.com/iebb/petex'));
+  handler('repository:open',settingsOnly,()=>shell.openExternal('https://github.com/aris477/petex-arisu-maid'));
   handler('pets:open-folder',settingsOnly,async()=>{const error=await shell.openPath(library.petsPath);if(error)throw new Error(error);});
   handler('pet:menu',petWindows,function(classic){return petMenu(desktop.fromWindow(this),classic===true);});
   handler('wheel:choose',()=>[wheel.win].filter(Boolean),id=>wheel.choose(id));
@@ -400,10 +505,20 @@ async function showAreaPicker(){
   try{await win.loadFile(rendererPath('area.html'),{query:{displayId:String(display.id)}});}catch(error){if(win.isDestroyed())return;throw error;}
   if(!quitting&&!win.isDestroyed()){win.show();win.focus();}
 }
-app.on('second-instance', showSettings);
+app.on('second-instance', (_event,args)=>{if(!args.includes('--hidden')&&desktop)showSettings();});
 app.on('activate', () => {if (library) showSettings();});
 app.on('window-all-closed', () => {});
-app.on('before-quit',()=>{quitting=true;wheel.close();chat.stop();desktop?.dispose();clearInterval(fullscreenTimer);fullscreenMonitor?.stop();globalShortcut.unregisterAll();});
+let stageStopping=false;
+app.on('before-quit',event=>{
+  if(dual.current||stageStopping){
+    event.preventDefault();
+    if(!stageStopping){
+      stageStopping=true;
+      dual.shutdown().finally(()=>{stageStopping=false;app.quit();});
+    }
+    return;
+  }
+  quitting=true;wheel.close();chat.stop();desktop?.dispose();clearInterval(fullscreenTimer);fullscreenMonitor?.stop();globalShortcut.unregisterAll();});
 if (locked) app.whenReady().then(async () => {
   library = new Library(app.getPath('userData')); await library.init();
   if(macPreview){
@@ -450,8 +565,9 @@ if (locked) app.whenReady().then(async () => {
       return new Response(response.body, {status: response.status, headers});
     } catch { return new Response('Not found', {status: 404}); }
   });
-  desktop=new DesktopPets({getState:()=>({settings,pets,screenAwake,fullscreenDisplays}),secure,windowOptions,onChange:broadcast,onMotion:()=>chat.follow(),movementLocked:p=>chat.isOpenFor(p),dragPartner:p=>chat.dragPartner(p),onSave:()=>enqueue(()=>library.saveSettings(settings))});
+  desktop=new DesktopPets({getState:()=>({settings,pets,screenAwake:screenAwake&&!dual.suspend,fullscreenDisplays}),secure,windowOptions,onChange:broadcast,onMotion:()=>chat.follow(),movementLocked:p=>chat.isOpenFor(p),dragPartner:p=>chat.dragPartner(p),onSave:()=>enqueue(()=>library.saveSettings(settings))});
   petWindow=desktop.primary.win;configureIPC();await desktop.primary.ready;applySettings();
+  if(dual.restore)await switchMode('stage');
   function trayIcon() {
     if(process.platform==='win32')return trayImage('tray-arisu')||nativeImage.createFromPath(arisuIcon);
     const file = process.platform === 'darwin' ? 'trayTemplate.png' : nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? 'trayLight.png' : 'tray.png';
@@ -478,7 +594,7 @@ if (locked) app.whenReady().then(async () => {
   const rolloutOffsets = new Map();
   const completedTurns = new Set();
   const startedTurns = new Set();
-  let watcherInitialized = false;
+  let watcherInitialized = false, watchSince=0;
   let lastNotifyMtime = 0;
 
   async function listRecentRollouts() {
@@ -516,16 +632,19 @@ if (locked) app.whenReady().then(async () => {
 
   async function pollCodexTasks() {
     if (quitting || !desktop) return;
+    if(!dual.notifications){
+      watcherInitialized=false;rolloutOffsets.clear();
+      return;
+    }
     try {
       const st = await fs.stat(notifyFile).catch(() => null);
       if (st && st.mtimeMs > lastNotifyMtime) {
-        const prev = lastNotifyMtime;
         lastNotifyMtime = st.mtimeMs;
-        if (prev > 0) {
+        if (watcherInitialized) {
           const raw = await fs.readFile(notifyFile, 'utf8').catch(() => '');
           if (raw.trim()) {
             const data = JSON.parse(raw);
-            desktop.speech(desktop.primary, {
+            taskNotice(desktop.primary, {
               kind: data.kind || 'done',
               badge: data.badge || '✦ 任务完成',
               meta: data.meta || '',
@@ -545,12 +664,12 @@ if (locked) app.whenReady().then(async () => {
         const st = await fs.stat(notifyFile).catch(() => null);
         if (st) lastNotifyMtime = st.mtimeMs;
       } catch {}
-      watcherInitialized = true;
+      watchSince=Date.now();watcherInitialized = true;
       return;
     }
 
     for (const item of files) {
-      const prevOff = rolloutOffsets.has(item.full) ? rolloutOffsets.get(item.full) : item.size;
+      const prevOff = rolloutOffsets.get(item.full)??0;
       if (item.size <= prevOff) {
         rolloutOffsets.set(item.full, item.size);
         continue;
@@ -571,11 +690,12 @@ if (locked) app.whenReady().then(async () => {
           let obj;
           try { obj = JSON.parse(line); } catch { continue; }
           if (obj?.type !== 'event_msg' || !obj.payload) continue;
+          if(obj.timestamp&&Date.parse(obj.timestamp)<watchSince)continue;
           const p = obj.payload;
           const turnId = p.turn_id || p.root_turn_id || '';
-          if (p.type === 'task_started' && turnId && !startedTurns.has(turnId)) {
+          if (p.type === 'task_started' && turnId && !startedTurns.has(turnId)&&!completedTurns.has(turnId)) {
             startedTurns.add(turnId);
-            desktop.speech(desktop.primary, {
+            taskNotice(desktop.primary, {
               kind: 'info',
               badge: '✦ 收到委托',
               text: '“收到新指令！女仆爱丽丝正在陪老师一起攻略任务～”',
@@ -590,7 +710,7 @@ if (locked) app.whenReady().then(async () => {
             triggerTaskDoneNotice(desktop.primary, meta, summary);
           } else if (p.type === 'turn_aborted' && turnId && !completedTurns.has(turnId)) {
             completedTurns.add(turnId);
-            desktop.speech(desktop.primary, {
+            taskNotice(desktop.primary, {
               kind: 'warn',
               badge: '✦ 任务中止',
               text: '“唔……当前回合已中止，爱丽丝随时待命准备重新出发！”',
@@ -604,8 +724,14 @@ if (locked) app.whenReady().then(async () => {
       }
     }
   }
-  setInterval(() => { pollCodexTasks().catch(() => {}); }, 1200);
-  pollCodexTasks().catch(() => {});
+  let running=false;
+  async function poll(){
+    if(running)return;
+    running=true;
+    try{await pollCodexTasks();}catch{}finally{running=false;}
+  }
+  setInterval(poll,1200);
+  poll();
 
   if (!process.argv.includes('--hidden') && !app.getLoginItemSettings().wasOpenedAtLogin) showSettings();
 }).catch(error => {dialog.showErrorBox(t('startError'),errorText(error)); app.quit();});

@@ -64,7 +64,7 @@ function chatBounds(anchor,area,{size,side,offset}={}){
 }
 
 function createChatWindow({BrowserWindow,Menu,service,secure,icon,pasteLabel,onActivityChange}){
-  let win,opening;
+  let win,opening,deferredFollow;
   let stopped=false,opened=false,wasWalking=false;
   let owner,getPlacement,side,offset,lastPlacement,preferredSize,manualMoveUntil=0;
   function move(window,x,y){
@@ -146,6 +146,9 @@ function createChatWindow({BrowserWindow,Menu,service,secure,icon,pasteLabel,onA
           await window.webContents.insertCSS(
             'html body{padding:0}body .window{width:100%;height:100dvh;border-radius:0;box-shadow:none}'
           );
+          // Normalize the native frame after the first layout. Otherwise
+          // Windows can add non-client rounding on the initial show only.
+          window.setBounds(bounds);
           show(window);
         }catch(error){
           if(!window.isDestroyed())window.destroy();
@@ -166,6 +169,17 @@ function createChatWindow({BrowserWindow,Menu,service,secure,icon,pasteLabel,onA
         move(window,x,y);
       }};
     },
+    isOpen(){return opened;},
+    followNow(reset=false){
+      if(reset){side=null;offset=null;lastPlacement=null;manualMoveUntil=0;}
+      if(!opened||!win||win.isDestroyed()||!win.isVisible()||win.isMinimized())return;
+      if(performance.now()<manualMoveUntil){
+        clearTimeout(deferredFollow);
+        deferredFollow=setTimeout(()=>this.followNow(),190);
+        return;
+      }
+      position(win,getPlacement());
+    },
     follow(){
       if(!win||win.isDestroyed()||!win.isVisible()||win.isMinimized()||performance.now()<manualMoveUntil)return;
       const walking=!!owner?.walking;
@@ -173,7 +187,7 @@ function createChatWindow({BrowserWindow,Menu,service,secure,icon,pasteLabel,onA
       wasWalking=walking;
     },
     stop(){
-      stopped=true;
+      stopped=true;clearTimeout(deferredFollow);
       opened=false;
       if(win&&!win.isDestroyed())win.destroy();
       service.stop();

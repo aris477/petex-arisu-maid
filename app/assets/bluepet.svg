@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -38 691 226" width="691" height="226" role="img" aria-label="BluePet">
+<title>BluePet</title>
+<defs>
+ <linearGradient id="blue" x1="0" x2="0.24" y1="0" y2="1">
+  <stop offset="0" stop-color="#15c8e9"/><stop offset="0.55" stop-color="#099ff1"/><stop offset="1" stop-color="#1776eb"/>
+ </linearGradient>
+ <linearGradient id="ray" x1="0.5" x2="0.5" y1="0" y2="1">
+  <stop offset="0" stop-color="#36e4d0"/><stop offset="0.48" stop-color="#00beed"/><stop offset="1" stop-color="#1476f3"/>
+ </linearGradient>
+</defs>
+<g id="orbit" transform="translate(568 52) rotate(24)">
+ <path d="M20.695 38.000 A92 39 0 1 1 32.970 36.410" fill="none" stroke="#142F55" stroke-width="4.4"/>
+
+ <path fill="url(#ray)" d="M0 -66 L5 -9 Q6 -4 12 -4 L112 0 L13 4 Q6 4 5 11 L3.7 54 L-3.7 54 L-5 12 Q-6 4 -13 4 L-116 0 L-12 -4 Q-6 -4 -5 -10Z"/>
+</g>
+<g id="lettering" transform="matrix(1 0 -0.20 1 42 64)" fill-rule="evenodd"><path transform="translate(0 0)" fill="url(#blue)" d="M3 0H55C78 0 89 9 89 26Q89 42 74 48Q93 53 93 72C93 91 79 102 55 102H0V3Q0 0 3 0Z M29 22V40H49Q60 40 60 31Q60 22 49 22Z M29 60V80H51Q63 80 63 70Q63 60 51 60Z"/>
+<path transform="translate(101 0)" fill="url(#blue)" d="M0 0H28V99Q28 102 25 102H0Z"/>
+<path transform="translate(138 0)" fill="url(#blue)" d="M0 26H28V66C28 76 32 80 39 80C48 80 53 74 53 63V26H81V102H54V93Q46 104 29 104Q0 104 0 73Z"/>
+<path transform="translate(226 0)" fill="url(#blue)" d="M81 71H27C29 79 35 83 45 83Q56 83 64 75L79 89Q66 104 43 104C16 104 0 88 0 64C0 41 17 24 42 24C68 24 82 41 82 63Q82 68 81 71Z M27 56H55C54 48 49 44 41 44Q30 44 27 56Z"/>
+<path transform="translate(321 0)" fill="#142F55" d="M3 0H49C76 0 92 14 92 37S76 74 49 74H30V99Q30 102 27 102H0V3Q0 0 3 0Z M27 25H32V20H42V25H47V20H57V25H62V35H57V40H52V45H47V50H42V45H37V40H32V35H27Z"/>
+<path transform="translate(414 0)" fill="#142F55" d="M81 71H27C29 79 35 83 45 83Q56 83 64 75L79 89Q66 104 43 104C16 104 0 88 0 64C0 41 17 24 42 24C68 24 82 41 82 63Q82 68 81 71Z M27 56H55C54 48 49 44 41 44Q30 44 27 56Z"/>
+<path transform="translate(498 0)" fill="#142F55" d="M12 7H40V26H62V48H40V71Q40 81 50 81Q55 81 60 78L66 98Q58 104 43 104Q12 104 12 74V48H0V26H12Z"/></g>
+</svg>

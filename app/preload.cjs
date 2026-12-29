@@ -10,6 +10,10 @@ const subscribe = (channel, callback) => {
   return () => ipcRenderer.removeListener(channel, listener);
 };
 contextBridge.exposeInMainWorld('pedex', {
+  getDual: () => invoke('dual:get'),
+  selectMode: mode => invoke('dual:select',mode),
+  stageCommand: (action,value) => invoke('dual:command',action,value),
+  onDual: callback => subscribe('dual:state',callback),
   getState: () => invoke('state:get'),
   updateSettings: patch => invoke('settings:update', patch),
   setFocusMode: mode => invoke('settings:focus-mode', mode),
