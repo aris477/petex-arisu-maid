@@ -19,7 +19,89 @@
 ## 历代下载
 
 <!-- release-catalog:start -->
-[所有版本](https://github.com/aris477/petex-arisu-maid/releases) · [macOS Apple Silicon 旧版预览](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.0)
+最新版本： [BluePet · 爱丽丝桌宠 v3.0.0：经典 2D 与立体 2.5D](https://github.com/aris477/petex-arisu-maid/releases/tag/v3.0.0)
+
+| 版本 | 发布时间 | 发布说明 |
+| --- | --- | --- |
+| `v3.0.0` | 2026-12-29 | [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v3.0.0) |
+| `v2.3.0` | 2026-12-22 | [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.3.0) |
+| `v2.2.2` | 2026-12-18 | [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.2) |
+| `v2.2.1` | 2026-12-07 | [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.1) |
+| `v2.2.0` | 2026-12-01 | [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.0) |
+| `v2.1.0` | 2026-11-25 | [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.1.0) |
+| `v2.0.0` | 2026-11-24 | [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.0.0) |
+
+<details>
+<summary><strong>展开所有版本的下载链接</strong></summary>
+
+### BluePet · 爱丽丝桌宠 v3.0.0：经典 2D 与立体 2.5D
+
+发布说明： [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v3.0.0)
+
+- [BluePet-v3.0.0-windows-x64.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v3.0.0/BluePet-v3.0.0-windows-x64.zip) — 858.3 MiB
+- [FILE_MANIFEST.md](https://github.com/aris477/petex-arisu-maid/releases/download/v3.0.0/FILE_MANIFEST.md) — 486 B
+- [release-manifest.json](https://github.com/aris477/petex-arisu-maid/releases/download/v3.0.0/release-manifest.json) — 765 B
+- [SHA256SUMS.txt](https://github.com/aris477/petex-arisu-maid/releases/download/v3.0.0/SHA256SUMS.txt) — 97 B
+- [源码 (zip)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v3.0.0.zip)
+- [源码 (tar.gz)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v3.0.0.tar.gz)
+
+### 爱丽丝桌宠 v2.3.0：比心和玩游戏
+
+发布说明： [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.3.0)
+
+- [Petex-Arisu-Maid-v2.3.0-windows-x64.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.3.0/Petex-Arisu-Maid-v2.3.0-windows-x64.zip) — 256.5 MiB
+- [SHA256SUMS.txt](https://github.com/aris477/petex-arisu-maid/releases/download/v2.3.0/SHA256SUMS.txt) — 106 B
+- [源码 (zip)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.3.0.zip)
+- [源码 (tar.gz)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.3.0.tar.gz)
+
+### 爱丽丝桌宠 v2.2.2：动作修整与探头时序
+
+发布说明： [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.2)
+
+- [Petex-Arisu-Maid-v2.2.2-windows-x64.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.2/Petex-Arisu-Maid-v2.2.2-windows-x64.zip) — 239.9 MiB
+- [SHA256SUMS.txt](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.2/SHA256SUMS.txt) — 107 B
+- [源码 (zip)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.2.2.zip)
+- [源码 (tar.gz)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.2.2.tar.gz)
+
+### 爱丽丝桌宠 v2.2.1：专注模式
+
+发布说明： [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.1)
+
+- [Petex-Arisu-Maid-v2.2.1-windows-x64.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.1/Petex-Arisu-Maid-v2.2.1-windows-x64.zip) — 235.8 MiB
+- [SHA256SUMS.txt](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.1/SHA256SUMS.txt) — 107 B
+- [源码 (zip)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.2.1.zip)
+- [源码 (tar.gz)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.2.1.tar.gz)
+
+### 爱丽丝桌宠 v2.2.0：轮盘！桃信？小优化！
+
+发布说明： [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.2.0)
+
+- [Petex-Arisu-Maid-v2.2.0-halo-patch.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.0/Petex-Arisu-Maid-v2.2.0-halo-patch.zip) — 6.4 MiB
+- [Petex-Arisu-Maid-v2.2.0-macOS-arm64-preview.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.0/Petex-Arisu-Maid-v2.2.0-macOS-arm64-preview.zip) — 222.7 MiB
+- [Petex-Arisu-Maid-v2.2.0-windows-x64.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.0/Petex-Arisu-Maid-v2.2.0-windows-x64.zip) — 235.9 MiB
+- [SHA256SUMS.txt](https://github.com/aris477/petex-arisu-maid/releases/download/v2.2.0/SHA256SUMS.txt) — 222 B
+- [源码 (zip)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.2.0.zip)
+- [源码 (tar.gz)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.2.0.tar.gz)
+
+### 爱丽丝桌宠 v2.1.0：爱丽丝的女仆手册
+
+发布说明： [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.1.0)
+
+- [Petex-Arisu-Maid-v2.1.0-windows-x64.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.1.0/Petex-Arisu-Maid-v2.1.0-windows-x64.zip) — 233.7 MiB
+- [SHA256SUMS.txt](https://github.com/aris477/petex-arisu-maid/releases/download/v2.1.0/SHA256SUMS.txt) — 107 B
+- [源码 (zip)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.1.0.zip)
+- [源码 (tar.gz)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.1.0.tar.gz)
+
+### 爱丽丝桌宠 v2.0.0：女仆清扫大作战
+
+发布说明： [查看](https://github.com/aris477/petex-arisu-maid/releases/tag/v2.0.0)
+
+- [Petex-Arisu-Maid-v2.0.0-windows-x64.zip](https://github.com/aris477/petex-arisu-maid/releases/download/v2.0.0/Petex-Arisu-Maid-v2.0.0-windows-x64.zip) — 233.2 MiB
+- [SHA256SUMS.txt](https://github.com/aris477/petex-arisu-maid/releases/download/v2.0.0/SHA256SUMS.txt) — 107 B
+- [源码 (zip)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.0.0.zip)
+- [源码 (tar.gz)](https://github.com/aris477/petex-arisu-maid/archive/refs/tags/v2.0.0.tar.gz)
+
+</details>
 <!-- release-catalog:end -->
 
 ## 从源码构建
